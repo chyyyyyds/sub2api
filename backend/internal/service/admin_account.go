@@ -582,6 +582,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	// 允许完整编辑表单回传已保存的历史负载因子；实际改值时仍执行原有上限校验。
+	if input.LoadFactor != nil && *input.LoadFactor > 10000 &&
+		(account.LoadFactor == nil || *input.LoadFactor != *account.LoadFactor) {
+		return nil, infraerrors.BadRequest("INVALID_LOAD_FACTOR", "load_factor must be <= 10000")
+	}
 	if account.Platform == PlatformTypeSafe && input.Type != "" && input.Type != AccountTypeAPIKey {
 		return nil, errors.New("typesafe accounts only support apikey credentials")
 	}
@@ -826,8 +831,6 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if input.LoadFactor != nil {
 		if *input.LoadFactor <= 0 {
 			account.LoadFactor = nil // 0 或负数表示清除
-		} else if *input.LoadFactor > 10000 {
-			return nil, errors.New("load_factor must be <= 10000")
 		} else {
 			account.LoadFactor = input.LoadFactor
 		}

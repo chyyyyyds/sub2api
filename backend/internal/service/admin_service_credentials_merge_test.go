@@ -4,8 +4,10 @@ package service
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,6 +25,28 @@ func (r *updateAccountCredsRepoStub) Update(ctx context.Context, account *Accoun
 	r.updateCalls++
 	r.account = account
 	return nil
+}
+
+func TestUpdateAccount_PreservesLegacyLoadFactorWhenSavingModels(t *testing.T) {
+	legacy := 999999
+	repo := &updateAccountCredsRepoStub{account: &Account{
+		ID: 38, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, LoadFactor: &legacy,
+	}}
+	svc := &adminServiceImpl{accountRepo: repo}
+	ctx := context.Background()
+	mapping := map[string]any{"gpt-image-2.6-flare": "gpt-image-2.6-flare"}
+	updated, err := svc.UpdateAccount(ctx, 38, &UpdateAccountInput{
+		LoadFactor: &legacy, Credentials: map[string]any{"model_mapping": mapping},
+	})
+	require.NoError(t, err)
+	require.Equal(t, legacy, *updated.LoadFactor)
+	require.Equal(t, mapping, updated.Credentials["model_mapping"])
+
+	changed := legacy + 1
+	_, err = svc.UpdateAccount(ctx, 38, &UpdateAccountInput{LoadFactor: &changed})
+	require.Equal(t, http.StatusBadRequest, infraerrors.Code(err))
+	require.Equal(t, "INVALID_LOAD_FACTOR", infraerrors.Reason(err))
+	require.Equal(t, 1, repo.updateCalls)
 }
 
 func TestUpdateAccount_PreservesSensitiveCredsWhenIncomingOmits(t *testing.T) {

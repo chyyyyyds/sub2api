@@ -5353,9 +5353,11 @@ const handleSubmit = async () => {
     if (form.expires_at === null) {
       updatePayload.expires_at = 0
     }
-    // load_factor: 空值/NaN/0/负数 时发送 0（后端约定 <= 0 = 清除）
+    // 只提交改动的负载因子，避免同步模型时回写历史配置。
     const lf = form.load_factor
-    if (lf == null || Number.isNaN(lf) || lf <= 0) {
+    if (lf === (props.account.load_factor ?? null)) {
+      delete updatePayload.load_factor
+    } else if (lf == null || Number.isNaN(lf) || lf <= 0) {
       updatePayload.load_factor = 0
     }
     updatePayload.auto_pause_on_expired = autoPauseOnExpired.value

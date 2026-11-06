@@ -19,17 +19,20 @@ export interface HostImageCapability {
 }
 const legacySizes = ["auto", "1024x1024", "1536x1024", "1024x1536"];
 export function hostImageCapability(model: string): HostImageCapability {
-    // 当前账号已由 Sub2API 将展示名映射到 Flare；此处只选能力，不改写请求模型。
-    const capabilityModel = model === "gpt-image-2.5" ? "gpt-image-2.5-flare" : model;
+    // 已知展示别名沿用 Flare 的能力；请求仍由网关按站点的账号配置映射。
+    const capabilityModel = model === "gpt-image-2.5" || model === "gpt-image-2.6" ? `${model}-flare` : model;
     // 使用精确名称，未来版本和自定义别名须单独核对，不能仅凭前缀宣称能力。
     const legacy = ["gpt-image-1", "gpt-image-1-mini", "gpt-image-1.5"].includes(model);
     const current = ["gpt-image-2", "gpt-image-2-2026-04-21"].includes(model);
     const flare = ["gpt-image-2.5-flare", "gpt-image-2.5-flare-2026-09-08"].includes(capabilityModel);
-    const verified = legacy || current || flare;
+    const sunburst = ["gpt-image-2.5-sunburst", "gpt-image-2.5-sunburst-2026-09-08"].includes(model);
+    const image26 = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(capabilityModel);
+    const verified = legacy || current || flare || sunburst || image26;
     return { capabilityModel, verified, edit: verified, transparent: legacy,
-        flexibleSize: current || flare, sizes: legacySizes,
+        flexibleSize: verified && !legacy, sizes: legacySizes,
         qualities: flare ? ["auto", "low", "medium", "high", "xhigh", "max"] : verified ? ["auto", "low", "medium", "high"] : ["auto"],
-        formats: verified ? ["png", "jpeg", "webp"] : [] };
+        // 2.6 上游即使收到 WebP 参数也返回 PNG，界面只提供可兑现的输出格式。
+        formats: image26 || sunburst ? ["png"] : verified ? ["png", "jpeg", "webp"] : [] };
 }
 
 /** @description 只构造宿主同源 Images 接口已验证的参数；不自动重试收费请求。 */

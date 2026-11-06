@@ -22,6 +22,6 @@ export function canvasConfig(userId: number, apiKey: string, channelName: string
 export function imageModelCandidates(models: string[]) {
   return [...new Set(models)].filter(model => !/(video|seedance|sora|veo|kling|hailuo|tts|whisper|audio|pp-sd25|oo-sd25|minimax-h3|mm-h3)/i.test(model))
     // 已知纯对话模型不作为图片候选；保留未标注能力的自定义供应商别名。
-    .filter(model => !/^(gpt-(?!image)|codex-auto-review$|claude-|o[134](?:-|$)|deepseek-(?:chat|reasoner)|gemini-(?!.*image))/i.test(model))
+    .filter(model => !/^(chat-latest$|gpt-(?!image)|codex-auto-review$|claude-|o[134](?:-|$)|deepseek-(?:chat|reasoner)|gemini-(?!.*image))/i.test(model))
     .sort((a, b) => Number(/image|flux|seedream|dall/i.test(b)) - Number(/image|flux|seedream|dall/i.test(a)) || a.localeCompare(b))
 }

@@ -336,6 +336,20 @@ describe('EditAccountModal', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  it('保存同步的生图模型时省略未修改的历史负载因子', async () => {
+    const account = buildAccount()
+    account.load_factor = 999999
+    account.credentials.model_mapping = { 'gpt-image-2.6-flare': 'gpt-image-2.6-flare' }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    await mountModal(account).get('form#edit-account-form').trigger('submit.prevent')
+
+    const payload = updateAccountMock.mock.calls[0]?.[1]
+    expect(payload?.credentials?.model_mapping).toEqual(account.credentials.model_mapping)
+    expect(payload).not.toHaveProperty('load_factor')
+  })
+
   it('passes existing non-identity mappings to the whitelist selector and preserves them on save', async () => {
     const account = buildAccount()
     account.credentials.model_mapping = { 'gpt-5.2': 'gpt-5.2', 'gpt-latest': 'deepseek-chat' }

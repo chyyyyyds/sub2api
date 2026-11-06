@@ -139,8 +139,7 @@ type CreateAccountRequest struct {
 	ConfirmMixedChannelRisk *bool          `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
 }
 
-// UpdateAccountRequest represents update account request
-// 使用指针类型来区分"未提供"和"设置为0"
+// UpdateAccountRequest 管理员更新账号的请求。指针区分省略字段和显式传 0。
 type UpdateAccountRequest struct {
 	Name                    string         `json:"name"`
 	Notes                   *string        `json:"notes"`
@@ -151,7 +150,7 @@ type UpdateAccountRequest struct {
 	Concurrency             *int           `json:"concurrency"`
 	Priority                *int           `json:"priority"`
 	RateMultiplier          *float64       `json:"rate_multiplier"`
-	LoadFactor              *int           `json:"load_factor"`
+	LoadFactor              *int           `json:"load_factor" example:"10000"` // 省略时保留，非正数清除。修改后的正数上限为 10000，允许回传现有历史值。
 	Status                  string         `json:"status" binding:"omitempty,oneof=active inactive error"`
 	GroupIDs                *[]int64       `json:"group_ids"`
 	ExpiresAt               *int64         `json:"expires_at"`
@@ -1146,8 +1145,14 @@ func (h *AccountHandler) Duplicate(c *gin.Context) {
 	response.Success(c, result.Data)
 }
 
-// Update handles updating an account
-// PUT /api/v1/admin/accounts/:id
+// Update 更新指定账号的配置。
+//
+// @Summary 更新上游账号
+// @Param id path int true "账号 ID"
+// @Param account body UpdateAccountRequest true "账号更新字段"
+// @Success 200 {object} response.Response{data=AccountWithConcurrency} "保存后的账号"
+// @Failure 400 {object} response.Response "字段不合法，例如将负载因子改为超过上限的值"
+// @Router /api/v1/admin/accounts/{id} [put]
 func (h *AccountHandler) Update(c *gin.Context) {
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {

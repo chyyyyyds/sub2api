@@ -30,6 +30,6 @@ describe('Canvas 宿主协议', () => {
     expect(imageModelCandidates(['gpt-6', 'claude-sonnet', 'o3', 'deepseek-chat', 'gemini-3-flash', 'gemini-3-image', 'gpt-image-2', '自定义别名'])).toEqual(['gemini-3-image', 'gpt-image-2', '自定义别名'])
   })
   it('明确排除不能生图的 codex-auto-review，不影响真正的图片模型', () => {
-    expect(imageModelCandidates(['codex-auto-review', 'CODEX-AUTO-REVIEW', 'gpt-image-2', 'gpt-image-2.5'])).toEqual(['gpt-image-2', 'gpt-image-2.5'])
+    expect(imageModelCandidates(['codex-auto-review', 'CODEX-AUTO-REVIEW', 'chat-latest', 'CHAT-LATEST', 'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6-flare'])).toEqual(['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6-flare'])
   })
 })

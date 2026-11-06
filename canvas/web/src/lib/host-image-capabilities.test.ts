@@ -18,7 +18,7 @@ describe("宿主图片参数能力", () => {
     });
     test("新版不宣称支持透明背景", () => expect(() => hostImageParams({ ...base, background: "transparent" })).toThrow("透明背景"));
     test("参考图超过模型限制时阻止提交", () => expect(() => hostImageParams(base, 17)).toThrow("16 张参考图"));
-    for (const model of ["custom-image-alias", "flux-1", "dall-e-3", "gemini-3-image", "gpt-image-future"]) {
+    for (const model of ["custom-image-alias", "flux-1", "dall-e-3", "gemini-3-image", "gpt-image-future", "gpt-image-2.6-unknown"]) {
         test(`未知协议 ${model} 不发请求`, () => {
             expect(hostImageCapability(model).verified).toBe(false);
             expect(() => hostImageParams({ ...base, model })).toThrow("尚未验证");
@@ -29,6 +29,13 @@ describe("宿主图片参数能力", () => {
 });
 
 describe("V6 工作台真实参数联动", () => {
+    for (const model of ["gpt-image-2.5-sunburst", "gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]) {
+        test(`${model} 保留请求模型并发送已支持的图片参数`, () => {
+            const config = { ...base, model, size: "2880x2880", quality: "low", imageOutputFormat: "png" };
+            expect(hostImageParams(config, 1)).toEqual({ model, n: 1, size: "2880x2880", quality: "low", output_format: "png" });
+            expect(() => hostImageParams({ ...config, imageOutputFormat: "webp" })).toThrow("图片格式");
+        });
+    }
     test("展示别名只选择 Flare 能力，请求仍保留用户模型名", () => {
         const capability = hostImageCapability("gpt-image-2.5");
         expect(capability.capabilityModel).toBe("gpt-image-2.5-flare");

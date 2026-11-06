@@ -7,6 +7,8 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- Sub2API 生图工作台使用授权的 GPT Image 2.6 Flare 或 Sunburst 生成 PNG 和编辑参考图，确认图片模型列表不再出现 `chat-latest`。
+
 - Sub2API 创作界面微调：GPT 推理模型的 Chat Completions 请求默认携带 `reasoning_effort: high`，Responses 请求携带 `reasoning.effort: high`；图片首次选择及目录调整时优先使用当前 Key 已授权的 `gpt-image-2.5`，手动选择继续保留。iframe 加载前与等待宿主配置期间显示加载提示；创作参数标题右侧移除重复模型名；画布标题在左、「返回生图」在右，与生图页「进入画布」位置对齐。本轮仅本地修改，待用户检查实际界面，未部署、未调用真实收费接口；TODO 无对应事项，无需调整。
 
 - Sub2API KOKO Video：V5 Vue 视频创作接入 Go 持久任务、六张 PostgreSQL 表、跨实例 Worker 租约、十进制资金与额度预留、成功标准 UsageLog 和失败退款；现有账号管理可新增/编辑专用 KOKO Account，查看实时积分/模型/分组并幂等初始化原 Group/Channel/Account，新增模型按用户指定的 1:1 汇率初始定价 $8/个。管理员和用户使用记录可筛选视频费用，管理员可关联任务财务审计。Mock、自动化测试、部署与截图以 `canvas/STAGE_C2_REPORT.md` 的实际结果为准，尚未由用户人工验收。正式创建默认关闭，未调用真实收费 POST；旧 Canvas 视频逻辑保持未启用，不自动保存 MP4 或上传 R2。
