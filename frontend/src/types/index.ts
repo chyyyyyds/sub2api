@@ -209,6 +209,10 @@ export interface LoginAgreementDocument {
 }
 
 export interface PublicSettings {
+  /** 当前部署的兑换码购买链接；为空时隐藏钱包购买入口。 */
+  redeem_code_purchase_url?: string
+  /** 独立的订阅购买页面地址，不用于兑换码购买。 */
+  purchase_subscription_url?: string
   registration_enabled: boolean
   email_verify_enabled: boolean
   force_email_on_third_party_signup: boolean

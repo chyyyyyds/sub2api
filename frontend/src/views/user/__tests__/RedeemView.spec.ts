@@ -10,10 +10,11 @@ const mocks = vi.hoisted(() => ({ replace: vi.fn(), redeem: vi.fn(), getHistory:
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: mocks.replace }) }))
 vi.mock('@/api', () => ({ redeemAPI: { redeem: mocks.redeem, getHistory: mocks.getHistory }, authAPI: { getPublicSettings: mocks.getPublicSettings } }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.holder.store }))
-vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: mocks.showError, showSuccess: mocks.showSuccess }) }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => appStore }))
 const row = (type = 'balance', value = 20, extra = {}) => ({ id: 1, code: 'SENSITIVE-FULL-CODE', type, value, status: 'used', used_at: '2026-10-23T02:00:00Z', created_at: '2026-10-20T00:00:00Z', ...extra })
 const wrappers: VueWrapper[] = []
 let store: { isSimpleMode: boolean; isAdmin: boolean; user: { balance: number; concurrency: number }; refreshUser: typeof mocks.refreshUser }
+let appStore: { cachedPublicSettings: { redeem_code_purchase_url?: string }; showError: typeof mocks.showError; showSuccess: typeof mocks.showSuccess }
 async function mountView(locale = 'zh') {
   const wrapper = mount(RedeemView, { global: { plugins: [createI18n({ legacy: false, locale, messages: { zh, en }, messageCompiler: message => context => typeof message === 'string' ? message.replace(/\{(\w+)\}/g, (_, name) => String(context.named(name))) : '' })], stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
   wrappers.push(wrapper)
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   store = reactive({ isSimpleMode: false, isAdmin: false, user: { balance: 10, concurrency: 2 }, refreshUser: mocks.refreshUser })
   mocks.holder.store = store
+  appStore = reactive({ cachedPublicSettings: { redeem_code_purchase_url: 'https://business.example/shop' }, showError: mocks.showError, showSuccess: mocks.showSuccess })
   mocks.refreshUser.mockResolvedValue({ balance: 10 })
   mocks.redeem.mockResolvedValue(row())
   mocks.getHistory.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 7, pages: 0 })
@@ -178,15 +180,24 @@ describe('活动、客服与页面内帮助', () => {
     expect(mocks.getHistory).toHaveBeenLastCalledWith(2, 7)
   })
   it('空活动时两侧分页禁用', async () => { const w = await mountView(); expect(w.text()).toContain('暂无活动'); expect(button(w, '下一页').attributes('disabled')).toBeDefined(); expect(button(w, '上一页').attributes('disabled')).toBeDefined() })
-  it('客服使用真实文本安全展示，充值入口使用已确认店铺', async () => {
+  it('客服使用真实文本安全展示，充值入口使用当前站点配置', async () => {
     mocks.getPublicSettings.mockResolvedValue({ contact_info: '<script>alert(1)</script> support@example.test', subscription_url: 'https://wrong.example.test', balance_low_notify_recharge_url: 'https://wrong.example.test' })
     const w = await mountView()
     expect(w.get('.uw-contact').text()).toContain('<script>'); expect(w.find('script').exists()).toBe(false)
     expect(w.text()).not.toContain('QQ'); expect(w.findAll('a')).toHaveLength(1)
     const link = w.get('.uw-store a')
-    expect(link.attributes('href')).toBe('https://catfk.com/shop/HCE5SKUD')
+    expect(link.attributes('href')).toBe('https://business.example/shop')
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
+  })
+  it('切换运行时配置会更新店铺，清空后隐藏购买链接', async () => {
+    const w = await mountView()
+    appStore.cachedPublicSettings.redeem_code_purchase_url = 'https://consumer.example/store'
+    await flushPromises()
+    expect(w.get('.uw-store a').attributes('href')).toBe('https://consumer.example/store')
+    appStore.cachedPublicSettings = {}
+    await flushPromises()
+    expect(w.find('.uw-store a').exists()).toBe(false)
   })
   it('客服加载失败可重试，空配置明确展示', async () => {
     mocks.getPublicSettings.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})

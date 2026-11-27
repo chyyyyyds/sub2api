@@ -645,6 +645,8 @@ export default {
         siteSubtitleHint: 'Displayed on login and register pages',
         apiBaseUrl: 'API Base URL',
         apiBaseUrlPlaceholder: 'https://api.example.com',
+        redeemCodePurchaseUrl: 'Redeem Code Purchase URL',
+        redeemCodePurchaseUrlHint: 'Used by Get Code in this site’s wallet. Leave empty to hide the link. Subscription purchases use a separate setting.',
         apiBaseUrlHint:
           'Used for "Use Key", "Import to CC Switch", and callback URL suggestions. Leave empty to use current site URL.',
         tablePreferencesTitle: 'Global Table Preferences',

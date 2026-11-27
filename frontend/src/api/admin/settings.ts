@@ -485,6 +485,8 @@ export interface SystemSettings {
   site_logo: string;
   site_subtitle: string;
   api_base_url: string;
+  /** 当前站点兑换码购买地址，留空时隐藏钱包入口。 */
+  redeem_code_purchase_url: string;
   contact_info: string;
   doc_url: string;
   home_content: string;
@@ -837,6 +839,8 @@ export interface UpdateSettingsRequest {
   site_logo?: string;
   site_subtitle?: string;
   api_base_url?: string;
+  /** 省略保持现值，空字符串清除购买入口。 */
+  redeem_code_purchase_url?: string;
   contact_info?: string;
   doc_url?: string;
   home_content?: string;

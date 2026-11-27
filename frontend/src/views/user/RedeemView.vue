@@ -27,7 +27,7 @@
         <div class="uw-store-icon"><Icon name="gift" size="xl" /></div>
         <div class="uw-store-text"><h2 id="wallet-store-title">{{ t('userWallet.getCode') }}</h2><p>{{ t('userWallet.storeDescription') }}</p></div>
         <!-- 使用已确认的余额兑换码店铺，新窗口打开并隔离来源窗口。 -->
-        <a class="uw-secondary" href="https://catfk.com/shop/HCE5SKUD" target="_blank" rel="noopener noreferrer">{{ t('userWallet.getCode') }}</a>
+        <a v-if="redeemShopUrl" class="uw-secondary" :href="redeemShopUrl" target="_blank" rel="noopener noreferrer">{{ t('userWallet.getCode') }}</a>
         <Icon name="gift" class="uw-watermark" size="xl" aria-hidden="true" />
       </section>
       <section class="uw-panel uw-info">
@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -69,11 +69,14 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTime } from '@/utils/format'
 import { money as analyticsMoney } from '@/components/user/analytics/analytics'
+import { resolveRedeemShopUrl } from '@/utils/redeemShop'
 import '@/styles/user-wallet.css'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+// 每个部署使用自己的后台设置；未配置时隐藏入口，不回退到其他站点店铺。
+const redeemShopUrl = computed(() => resolveRedeemShopUrl(appStore.cachedPublicSettings))
 const router = useRouter()
 const redeemCode = ref('')
 const submitting = ref(false)

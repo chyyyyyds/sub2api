@@ -191,6 +191,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyHideCcsImportButton,
 		SettingKeyPurchaseSubscriptionEnabled,
 		SettingKeyPurchaseSubscriptionURL,
+		SettingKeyRedeemCodePurchaseURL,
 		SettingKeyTableDefaultPageSize,
 		SettingKeyTablePageSizeOptions,
 		SettingKeyCustomMenuItems,
@@ -335,6 +336,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		HideCcsImportButton:                 settings[SettingKeyHideCcsImportButton] == "true",
 		PurchaseSubscriptionEnabled:         settings[SettingKeyPurchaseSubscriptionEnabled] == "true",
 		PurchaseSubscriptionURL:             strings.TrimSpace(settings[SettingKeyPurchaseSubscriptionURL]),
+		RedeemCodePurchaseURL:               strings.TrimSpace(settings[SettingKeyRedeemCodePurchaseURL]),
 		TableDefaultPageSize:                tableDefaultPageSize,
 		TablePageSizeOptions:                tablePageSizeOptions,
 		CustomMenuItems:                     settings[SettingKeyCustomMenuItems],
@@ -594,24 +596,26 @@ type PublicSettingsInjectionPayload struct {
 	HideCcsImportButton                 bool                     `json:"hide_ccs_import_button"`
 	PurchaseSubscriptionEnabled         bool                     `json:"purchase_subscription_enabled"`
 	PurchaseSubscriptionURL             string                   `json:"purchase_subscription_url"`
-	TableDefaultPageSize                int                      `json:"table_default_page_size"`
-	TablePageSizeOptions                []int                    `json:"table_page_size_options"`
-	CustomMenuItems                     json.RawMessage          `json:"custom_menu_items"`
-	CustomEndpoints                     json.RawMessage          `json:"custom_endpoints"`
-	LinuxDoOAuthEnabled                 bool                     `json:"linuxdo_oauth_enabled"`
-	DingTalkOAuthEnabled                bool                     `json:"dingtalk_oauth_enabled"`
-	WeChatOAuthEnabled                  bool                     `json:"wechat_oauth_enabled"`
-	WeChatOAuthOpenEnabled              bool                     `json:"wechat_oauth_open_enabled"`
-	WeChatOAuthMPEnabled                bool                     `json:"wechat_oauth_mp_enabled"`
-	WeChatOAuthMobileEnabled            bool                     `json:"wechat_oauth_mobile_enabled"`
-	OIDCOAuthEnabled                    bool                     `json:"oidc_oauth_enabled"`
-	OIDCOAuthProviderName               string                   `json:"oidc_oauth_provider_name"`
-	GitHubOAuthEnabled                  bool                     `json:"github_oauth_enabled"`
-	GoogleOAuthEnabled                  bool                     `json:"google_oauth_enabled"`
-	BackendModeEnabled                  bool                     `json:"backend_mode_enabled"`
-	PaymentEnabled                      bool                     `json:"payment_enabled"`
-	PaymentBalanceDisabled              bool                     `json:"payment_balance_disabled"`
-	Version                             string                   `json:"version"`
+	// RedeemCodePurchaseURL 当前站点的兑换码购买链接，未配置时隐藏购买按钮。
+	RedeemCodePurchaseURL    string          `json:"redeem_code_purchase_url"`
+	TableDefaultPageSize     int             `json:"table_default_page_size"`
+	TablePageSizeOptions     []int           `json:"table_page_size_options"`
+	CustomMenuItems          json.RawMessage `json:"custom_menu_items"`
+	CustomEndpoints          json.RawMessage `json:"custom_endpoints"`
+	LinuxDoOAuthEnabled      bool            `json:"linuxdo_oauth_enabled"`
+	DingTalkOAuthEnabled     bool            `json:"dingtalk_oauth_enabled"`
+	WeChatOAuthEnabled       bool            `json:"wechat_oauth_enabled"`
+	WeChatOAuthOpenEnabled   bool            `json:"wechat_oauth_open_enabled"`
+	WeChatOAuthMPEnabled     bool            `json:"wechat_oauth_mp_enabled"`
+	WeChatOAuthMobileEnabled bool            `json:"wechat_oauth_mobile_enabled"`
+	OIDCOAuthEnabled         bool            `json:"oidc_oauth_enabled"`
+	OIDCOAuthProviderName    string          `json:"oidc_oauth_provider_name"`
+	GitHubOAuthEnabled       bool            `json:"github_oauth_enabled"`
+	GoogleOAuthEnabled       bool            `json:"google_oauth_enabled"`
+	BackendModeEnabled       bool            `json:"backend_mode_enabled"`
+	PaymentEnabled           bool            `json:"payment_enabled"`
+	PaymentBalanceDisabled   bool            `json:"payment_balance_disabled"`
+	Version                  string          `json:"version"`
 	// 服务器全局时区（IANA 名称与当前 UTC 偏移），高峰时段等服务端本地时间窗口的展示标注用
 	ServerTimezone              string  `json:"server_timezone"`
 	ServerUTCOffset             string  `json:"server_utc_offset"`
@@ -688,6 +692,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		HideCcsImportButton:                 settings.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:         settings.PurchaseSubscriptionEnabled,
 		PurchaseSubscriptionURL:             settings.PurchaseSubscriptionURL,
+		RedeemCodePurchaseURL:               settings.RedeemCodePurchaseURL,
 		TableDefaultPageSize:                settings.TableDefaultPageSize,
 		TablePageSizeOptions:                settings.TablePageSizeOptions,
 		CustomMenuItems:                     filterUserVisibleMenuItems(settings.CustomMenuItems),

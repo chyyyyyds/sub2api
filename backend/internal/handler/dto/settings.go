@@ -149,21 +149,23 @@ type SystemSettings struct {
 	GoogleOAuthRedirectURL            string `json:"google_oauth_redirect_url"`
 	GoogleOAuthFrontendRedirectURL    string `json:"google_oauth_frontend_redirect_url"`
 
-	SiteName                    string           `json:"site_name"`
-	SiteLogo                    string           `json:"site_logo"`
-	SiteSubtitle                string           `json:"site_subtitle"`
-	APIBaseURL                  string           `json:"api_base_url"`
-	ContactInfo                 string           `json:"contact_info"`
-	DocURL                      string           `json:"doc_url"`
-	HomeContent                 string           `json:"home_content"`
-	CompactHomeEnabled          bool             `json:"compact_home_enabled"`
-	HideCcsImportButton         bool             `json:"hide_ccs_import_button"`
-	PurchaseSubscriptionEnabled bool             `json:"purchase_subscription_enabled"`
-	PurchaseSubscriptionURL     string           `json:"purchase_subscription_url"`
-	TableDefaultPageSize        int              `json:"table_default_page_size"`
-	TablePageSizeOptions        []int            `json:"table_page_size_options"`
-	CustomMenuItems             []CustomMenuItem `json:"custom_menu_items"`
-	CustomEndpoints             []CustomEndpoint `json:"custom_endpoints"`
+	SiteName                    string `json:"site_name"`
+	SiteLogo                    string `json:"site_logo"`
+	SiteSubtitle                string `json:"site_subtitle"`
+	APIBaseURL                  string `json:"api_base_url"`
+	ContactInfo                 string `json:"contact_info"`
+	DocURL                      string `json:"doc_url"`
+	HomeContent                 string `json:"home_content"`
+	CompactHomeEnabled          bool   `json:"compact_home_enabled"`
+	HideCcsImportButton         bool   `json:"hide_ccs_import_button"`
+	PurchaseSubscriptionEnabled bool   `json:"purchase_subscription_enabled"`
+	PurchaseSubscriptionURL     string `json:"purchase_subscription_url"`
+	// RedeemCodePurchaseURL 当前部署的兑换码购买链接，留空表示不展示购买入口。
+	RedeemCodePurchaseURL string           `json:"redeem_code_purchase_url" example:"https://example.com/shop"`
+	TableDefaultPageSize  int              `json:"table_default_page_size"`
+	TablePageSizeOptions  []int            `json:"table_page_size_options"`
+	CustomMenuItems       []CustomMenuItem `json:"custom_menu_items"`
+	CustomEndpoints       []CustomEndpoint `json:"custom_endpoints"`
 
 	DefaultConcurrency           int                          `json:"default_concurrency"`
 	DefaultBalance               float64                      `json:"default_balance"`
@@ -400,22 +402,24 @@ type PublicSettings struct {
 	HideCcsImportButton                 bool                     `json:"hide_ccs_import_button"`
 	PurchaseSubscriptionEnabled         bool                     `json:"purchase_subscription_enabled"`
 	PurchaseSubscriptionURL             string                   `json:"purchase_subscription_url"`
-	TableDefaultPageSize                int                      `json:"table_default_page_size"`
-	TablePageSizeOptions                []int                    `json:"table_page_size_options"`
-	CustomMenuItems                     []CustomMenuItem         `json:"custom_menu_items"`
-	CustomEndpoints                     []CustomEndpoint         `json:"custom_endpoints"`
-	DingTalkOAuthEnabled                bool                     `json:"dingtalk_oauth_enabled"`
-	LinuxDoOAuthEnabled                 bool                     `json:"linuxdo_oauth_enabled"`
-	WeChatOAuthEnabled                  bool                     `json:"wechat_oauth_enabled"`
-	WeChatOAuthOpenEnabled              bool                     `json:"wechat_oauth_open_enabled"`
-	WeChatOAuthMPEnabled                bool                     `json:"wechat_oauth_mp_enabled"`
-	WeChatOAuthMobileEnabled            bool                     `json:"wechat_oauth_mobile_enabled"`
-	OIDCOAuthEnabled                    bool                     `json:"oidc_oauth_enabled"`
-	OIDCOAuthProviderName               string                   `json:"oidc_oauth_provider_name"`
-	GitHubOAuthEnabled                  bool                     `json:"github_oauth_enabled"`
-	GoogleOAuthEnabled                  bool                     `json:"google_oauth_enabled"`
-	BackendModeEnabled                  bool                     `json:"backend_mode_enabled"`
-	PaymentEnabled                      bool                     `json:"payment_enabled"`
+	// RedeemCodePurchaseURL 当前部署的兑换码购买链接，留空表示不展示购买入口。
+	RedeemCodePurchaseURL    string           `json:"redeem_code_purchase_url" example:"https://example.com/shop"`
+	TableDefaultPageSize     int              `json:"table_default_page_size"`
+	TablePageSizeOptions     []int            `json:"table_page_size_options"`
+	CustomMenuItems          []CustomMenuItem `json:"custom_menu_items"`
+	CustomEndpoints          []CustomEndpoint `json:"custom_endpoints"`
+	DingTalkOAuthEnabled     bool             `json:"dingtalk_oauth_enabled"`
+	LinuxDoOAuthEnabled      bool             `json:"linuxdo_oauth_enabled"`
+	WeChatOAuthEnabled       bool             `json:"wechat_oauth_enabled"`
+	WeChatOAuthOpenEnabled   bool             `json:"wechat_oauth_open_enabled"`
+	WeChatOAuthMPEnabled     bool             `json:"wechat_oauth_mp_enabled"`
+	WeChatOAuthMobileEnabled bool             `json:"wechat_oauth_mobile_enabled"`
+	OIDCOAuthEnabled         bool             `json:"oidc_oauth_enabled"`
+	OIDCOAuthProviderName    string           `json:"oidc_oauth_provider_name"`
+	GitHubOAuthEnabled       bool             `json:"github_oauth_enabled"`
+	GoogleOAuthEnabled       bool             `json:"google_oauth_enabled"`
+	BackendModeEnabled       bool             `json:"backend_mode_enabled"`
+	PaymentEnabled           bool             `json:"payment_enabled"`
 	// PaymentBalanceDisabled mirrors the payment-config BALANCE_PAYMENT_DISABLED switch so the
 	// user shell can derive the site billing mode (recharge & subscription / recharge only /
 	// subscription only) before any authenticated checkout call.
