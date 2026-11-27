@@ -132,7 +132,7 @@ export function HostImageSettings({ config, onConfigChange }: HostImageSettingsP
                         onConfigChange("imageOutputFormat", value);
                         if (value === "jpeg" && config.background) onConfigChange("background", "");
                     }}>{value.toUpperCase()}</button>)}</div>
-                    {compressed ? <label className={styles.compression}>输出压缩率 <strong>{config.imageOutputCompression ?? "85"}%</strong><input aria-label="输出压缩率" type="range" min={0} max={100} value={config.imageOutputCompression ?? "85"} onChange={event => onConfigChange("imageOutputCompression", event.target.value)} /></label> : <p className={styles.note}>PNG 无损输出</p>}
+                    {compressed ? <label className={styles.compression}>输出压缩率 <strong>{config.imageOutputCompression ?? "85"}%</strong><input aria-label="输出压缩率" type="range" min={0} max={100} value={config.imageOutputCompression ?? "85"} onChange={event => onConfigChange("imageOutputCompression", event.target.value)} /></label> : <p className={styles.note}>{format === "gif" ? "GIF 动图 · 在提示词中描述动作和循环方式" : "PNG 无损输出"}</p>}
                 </div>
                 <div className={styles.optionBox}><label className={styles.toggleLine}><span className={styles.optionTitle}>透明背景</span><input aria-label="透明背景" type="checkbox" role="switch" disabled={!capability.transparent || format === "jpeg"} checked={config.background === "transparent"} onChange={event => onConfigChange("background", event.target.checked ? "transparent" : "")} /></label><p className={styles.note}>{format === "jpeg" ? "JPEG 不支持透明背景" : capability.transparent ? "适用于 PNG / WebP" : "当前模型尚未验证，暂不开放"}</p></div>
             </div>

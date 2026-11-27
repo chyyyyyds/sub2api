@@ -35,6 +35,7 @@ func TestDetectOpenAIImageResultSize(t *testing.T) {
 	require.Equal(t, "1920x1080", detectOpenAIImageResultSize(webpVP8XEncoded))
 	require.Equal(t, "1280x720", detectOpenAIImageResultSize(webpVP8Encoded))
 	require.Equal(t, "640x480", detectOpenAIImageResultSize(webpVP8LEncoded))
+	require.Equal(t, "1x1", detectOpenAIImageResultSize("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
 	require.Empty(t, detectOpenAIImageResultSize("data:image/png;base64"))
 	require.Empty(t, detectOpenAIImageResultSize("not-image-data"))
 }

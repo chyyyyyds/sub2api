@@ -48,6 +48,13 @@ describe("V6 工作台真实参数联动", () => {
         expect(() => hostImageParams({ ...base, quality: "xhigh" })).toThrow("质量");
         expect(() => hostImageParams({ ...base, quality: "max" })).toThrow("质量");
     });
+    test.each(["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"])("%s 生成或编辑 GIF 时使用上游默认动画参数", model => {
+        const config = { ...base, model, imageOutputFormat: "gif", imageOutputCompression: "75" };
+        expect(hostImageCapability(model).formats).toContain("gif");
+        for (const references of [0, 1]) {
+            expect(hostImageParams(config, references)).toEqual({ model, n: 1, output_format: "gif" });
+        }
+    });
     for (const model of ["gpt-image-2", "gpt-image-2.5"]) {
         for (const [tier, sizes] of Object.entries(imageSizePresets)) {
             for (const [ratio, size] of Object.entries(sizes)) {

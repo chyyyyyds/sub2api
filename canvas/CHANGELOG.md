@@ -2,6 +2,8 @@
 
 ## Unreleased
 
++ [修复] Sub2API 生图工作台为 GPT Image 2.6 开放 GIF 动图生成，保留原始动画供预览和下载。
+
 + [修复] Sub2API 生图工作台支持 GPT Image 2.6 Flare、Sunburst 和对应展示别名，图片模型列表移除 chat-latest。
 
 + [调整] Sub2API 聊天推理默认使用高强度，图片优先选择已授权的 gpt-image-2.5，补充加载提示、精简重复模型展示并统一工作区切换按钮位置。

@@ -7,6 +7,8 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- Sub2API 生图工作台使用 GPT Image 2.6 生成 GIF，验证线上渠道返回动图、预览能播放并以 `.gif` 下载。
+
 - Sub2API 生图工作台使用授权的 GPT Image 2.6 Flare 或 Sunburst 生成 PNG 和编辑参考图，确认图片模型列表不再出现 `chat-latest`。
 
 - Sub2API 创作界面微调：GPT 推理模型的 Chat Completions 请求默认携带 `reasoning_effort: high`，Responses 请求携带 `reasoning.effort: high`；图片首次选择及目录调整时优先使用当前 Key 已授权的 `gpt-image-2.5`，手动选择继续保留。iframe 加载前与等待宿主配置期间显示加载提示；创作参数标题右侧移除重复模型名；画布标题在左、「返回生图」在右，与生图页「进入画布」位置对齐。本轮仅本地修改，待用户检查实际界面，未部署、未调用真实收费接口；TODO 无对应事项，无需调整。

@@ -245,6 +245,14 @@ function supportsGeminiImageSize(model: string) {
 }
 
 function resolveImageSource(item: Record<string, unknown>, outputFormat = "png") {
+    if (outputFormat === "gif") {
+        // 兼容同时返回静态帧的上游，按 GIF87a/GIF89a 文件头选择真正的动图产物。
+        if (typeof item.b64_json === "string" && /^R0lGOD(?:dh|lh)/.test(item.b64_json)) {
+            return `data:image/gif;base64,${item.b64_json}`;
+        }
+        if (typeof item.url === "string" && /^(?:data:image\/gif;base64,R0lGOD(?:dh|lh)|https?:\/\/[^?#]+\.gif(?:[?#]|$))/i.test(item.url)) return item.url;
+        return null;
+    }
     if (typeof item.b64_json === "string" && item.b64_json) {
         const format = typeof item.output_format === "string" ? item.output_format : outputFormat;
         const mime = ({ jpeg: "image/jpeg", webp: "image/webp", png: "image/png" } as Record<string, string>)[format] || "image/png";
@@ -748,7 +756,7 @@ async function requestHostImage(config: AiConfig, prompt: string, references: Re
             { headers: aiHeaders(config, body instanceof FormData ? undefined : "application/json"), signal: options?.signal, timeout: IMAGE_REQUEST_TIMEOUT_MS });
         if (getHostConfig()?.sessionId !== session) throw new Error("图片配置已切换，请重新生成。");
         if (response.data.error) throw new Error("图片网关返回失败，请查看请求日志。");
-        // Base64 响应沿用所选格式，保证本地持久化和下载扩展名与实际输出一致。
+        // GIF 按实际文件头识别，静态图继续沿用原有格式规则。
         return parseImagePayload(response.data, config.imageOutputFormat || "png");
     } catch (error) {
         // 不展示上游正文、URL、凭证或堆栈；失败不自动重发，避免重复收费。
@@ -759,7 +767,7 @@ async function requestHostImage(config: AiConfig, prompt: string, references: Re
             const labels: Record<number, string> = { 400: "图片参数或参考图被拒绝", 401: "Key 已失效", 402: "余额或额度不足", 403: "无图片或模型访问权限", 404: "模型或接口不可用", 413: "参考图过大", 429: "请求过于频繁" };
             throw new Error(status ? `${labels[status] || "图片网关请求失败"}（HTTP ${status}），请查看请求日志。` : "网络中断，请核对用量记录后决定是否重试。");
         }
-        throw new Error("图片响应无有效结果或格式错误，请查看请求日志。");
+        throw new Error(config.imageOutputFormat === "gif" ? "图片响应中没有可用的 GIF 动图，请查看请求日志。" : "图片响应无有效结果或格式错误，请查看请求日志。");
     }
 }
 

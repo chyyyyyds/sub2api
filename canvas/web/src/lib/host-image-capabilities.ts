@@ -31,8 +31,8 @@ export function hostImageCapability(model: string): HostImageCapability {
     return { capabilityModel, verified, edit: verified, transparent: legacy,
         flexibleSize: verified && !legacy, sizes: legacySizes,
         qualities: flare ? ["auto", "low", "medium", "high", "xhigh", "max"] : verified ? ["auto", "low", "medium", "high"] : ["auto"],
-        // 2.6 上游即使收到 WebP 参数也返回 PNG，界面只提供可兑现的输出格式。
-        formats: image26 || sunburst ? ["png"] : verified ? ["png", "jpeg", "webp"] : [] };
+        // 2.6 的动图通过 Images 接口独立请求，静态图沿用已验证的 PNG。
+        formats: image26 ? ["png", "gif"] : sunburst ? ["png"] : verified ? ["png", "jpeg", "webp"] : [] };
 }
 
 /** @description 只构造宿主同源 Images 接口已验证的参数；不自动重试收费请求。 */

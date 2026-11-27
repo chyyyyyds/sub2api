@@ -273,7 +273,7 @@ export default function ImagePage() {
             const response = await fetch(url, { credentials: "omit" });
             if (!response.ok) throw new Error("download-failed");
             const blob = await response.blob();
-            const extension = ({ "image/jpeg": "jpg", "image/webp": "webp", "image/png": "png" } as Record<string, string>)[blob.type || image.mimeType || ""] || "png";
+            const extension = ({ "image/jpeg": "jpg", "image/webp": "webp", "image/png": "png", "image/gif": "gif" } as Record<string, string>)[blob.type || image.mimeType || ""] || "png";
             saveAs(blob, `image-${index + 1}.${extension}`);
         } catch { message.error("图片下载失败，可能是远程地址过期或跨域限制，请尝试打开原图另存。"); }
     };
@@ -402,6 +402,7 @@ export default function ImagePage() {
             const image = result[0];
             if (!image) throw new Error(t("imageWorkbench.missingResult"));
             const stored = await uploadImage(image.dataUrl);
+            if (snapshot.config.imageOutputFormat === "gif" && stored.mimeType !== "image/gif") throw new Error("上游返回的文件不是 GIF 动图。");
             const nextImage: GeneratedImage = {
                 id: image.id,
                 dataUrl: stored.url,
@@ -686,7 +687,7 @@ function ResultImageCard({
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     return (
         <div className="overflow-hidden rounded-lg border border-stone-200 bg-background dark:border-stone-800">
-            <Image src={previewUrlFor(image.storageKey) || image.dataUrl} preview={{ src: image.dataUrl }} alt={t("imageWorkbench.resultAlt", { count: index + 1 })} className="aspect-square object-cover" />
+            <Image src={image.mimeType === "image/gif" ? image.dataUrl : previewUrlFor(image.storageKey) || image.dataUrl} preview={{ src: image.dataUrl }} alt={t("imageWorkbench.resultAlt", { count: index + 1 })} className="aspect-square object-cover" />
             <div className="space-y-2 border-t border-stone-200 px-3 py-2.5 dark:border-stone-800">
                 <div className="flex min-w-0 gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
                     <span>
@@ -703,7 +704,7 @@ function ResultImageCard({
                         </Button>
                     </Tooltip>
                     <Tooltip title={t("imageWorkbench.addReference")}>
-                        <Button className={RESULT_ACTION_BUTTON_CLASS} size="small" icon={<PenLine className="size-3.5" />} onClick={() => void onEdit(image, index)}>
+                        <Button className={RESULT_ACTION_BUTTON_CLASS} size="small" disabled={IS_SUB2API_HOST && image.mimeType === "image/gif"} icon={<PenLine className="size-3.5" />} onClick={() => void onEdit(image, index)}>
                             {t("imageWorkbench.addReference")}
                         </Button>
                     </Tooltip>
