@@ -312,7 +312,9 @@ type SystemSettings struct {
 	AccountQuotaNotifyEmails        []NotifyEmailEntry `json:"account_quota_notify_emails"`
 
 	// Channel Monitor feature switch
-	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
+	ChannelMonitorEnabled bool `json:"channel_monitor_enabled"`
+	// ChannelMonitorUserVisible 是否向普通用户展示渠道状态；管理员菜单与读取不受影响。
+	ChannelMonitorUserVisible            bool   `json:"channel_monitor_user_visible" example:"false"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
 	ChannelMonitorDefaultIntervalSeconds int    `json:"channel_monitor_default_interval_seconds"`
 	ChannelMonitorHideThroughput         bool   `json:"channel_monitor_hide_throughput"`
@@ -434,7 +436,9 @@ type PublicSettings struct {
 	BalanceLowNotifyThreshold   float64 `json:"balance_low_notify_threshold"`
 	BalanceLowNotifyRechargeURL string  `json:"balance_low_notify_recharge_url"`
 
-	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
+	ChannelMonitorEnabled bool `json:"channel_monitor_enabled"`
+	// ChannelMonitorUserVisible 是否向普通用户展示渠道状态；管理员菜单与读取不受影响。
+	ChannelMonitorUserVisible            bool   `json:"channel_monitor_user_visible" example:"false"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
 	ChannelMonitorDefaultIntervalSeconds int    `json:"channel_monitor_default_interval_seconds"`
 	ChannelMonitorHideThroughput         bool   `json:"channel_monitor_hide_throughput"`

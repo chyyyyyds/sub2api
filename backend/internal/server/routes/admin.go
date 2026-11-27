@@ -877,7 +877,8 @@ func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers,
 
 func channelMonitorAdminFeatureGuard(settingService *service.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if settingService != nil && settingService.GetChannelMonitorRuntime(c.Request.Context()).Enabled {
+		// 此路由组已完成管理员认证，采集暂停不应屏蔽配置和历史数据。
+		if settingService != nil {
 			c.Next()
 			return
 		}
@@ -895,12 +896,13 @@ func channelMonitorModeV2Guard(settingService *service.SettingService) gin.Handl
 			return
 		}
 		rt := settingService.GetChannelMonitorRuntime(c.Request.Context())
-		if !rt.Enabled {
+		role, _ := middleware.GetUserRoleFromContext(c)
+		if role != service.RoleAdmin && !rt.UserVisible {
 			response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
 			c.Abort()
 			return
 		}
-		if !rt.PassiveAggregationAllowed() {
+		if rt.Mode != service.ChannelMonitorModeV2 {
 			response.ErrorFrom(c, service.ErrChannelMonitorModeMismatch)
 			c.Abort()
 			return

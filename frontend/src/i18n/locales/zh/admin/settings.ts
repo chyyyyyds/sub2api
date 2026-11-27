@@ -16,10 +16,12 @@ export default {
       features: {
         channelMonitor: {
           title: '渠道监控',
-          description: '启用后在 V1 主动探测与 V2 被动用量监控中二选一。关闭后两种模式的后台任务均停止，用户端入口隐藏。',
+          description: '监控采集与用户入口独立控制；管理员始终可查看配置及已有监控数据。',
           configureLink: '前往 渠道管理 > 渠道监控 配置监控项',
           enabled: '启用渠道监控',
-          enabledHint: '关闭后 V1 调度器与 V2 聚合均停止；已有配置与历史保留。',
+          enabledHint: '仅控制 V1 探测与 V2 聚合任务；关闭后保留历史数据，不影响管理员菜单。',
+          userVisible: '向用户展示渠道状态',
+          userVisibleHint: '仅控制普通用户菜单与读取权限，不影响监控采集；管理员始终可见并可读取数据。',
           mode: '监控模式',
           modeHint: '默认 V1（主动探测）。仅在需要被动聚合时切换到 V2；同一时间只能启用一种实现。',
           modeV2: 'V2 被动监控',

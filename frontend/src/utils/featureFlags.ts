@@ -95,7 +95,7 @@ function defineFlag<K extends keyof PublicSettings>(
  */
 export const FeatureFlags = {
   channelMonitor: defineFlag({
-    key: 'channel_monitor_enabled',
+    key: 'channel_monitor_user_visible',
     mode: 'opt-out',
     label: 'Channel Monitor',
   }),
@@ -157,7 +157,8 @@ export function resolveFeatureFlag(
   settings: Partial<PublicSettings> | null | undefined,
   flag: FeatureFlagDefinition,
 ): boolean {
-  const raw = settings?.[flag.key] as boolean | undefined
+  // 兼容尚未设置独立可见性字段的旧站，不能意外公开原来关闭的页面。
+  const raw = (settings?.[flag.key] ?? (flag.key === 'channel_monitor_user_visible' ? settings?.channel_monitor_enabled : undefined)) as boolean | undefined
   if (typeof raw === 'boolean') return raw
   // Settings not yet loaded → fall back to the flag's declared mode:
   //   opt-out → visible by default, opt-in → hidden by default.
@@ -188,11 +189,11 @@ export function getChannelMonitorMode(): ChannelMonitorMode {
 }
 
 export function isChannelMonitorV1Mode(): boolean {
-  return isChannelMonitorRouteEnabled() && getChannelMonitorMode() === 'v1'
+  return getChannelMonitorMode() === 'v1'
 }
 
 export function isChannelMonitorV2Mode(): boolean {
-  return isChannelMonitorRouteEnabled() && getChannelMonitorMode() === 'v2'
+  return getChannelMonitorMode() === 'v2'
 }
 
 export function getChannelMonitorRefreshIntervalSeconds(): number {

@@ -16,10 +16,12 @@ export default {
       features: {
         channelMonitor: {
           title: 'Channel Monitor',
-          description: 'Choose either V1 active probes or V2 passive usage monitoring. When disabled, both background jobs stop and the user entry is hidden.',
+          description: 'Control collection and user visibility independently. Admins can always access configuration and recorded data.',
           configureLink: 'Configure monitors in Channel Management > Channel Monitor',
           enabled: 'Enable Channel Monitor',
-          enabledHint: 'Disabling stops both the V1 scheduler and V2 aggregation; existing config and history are kept.',
+          enabledHint: 'Controls V1 probes and V2 aggregation only. Pausing preserves history and admin access.',
+          userVisible: 'Show Channel Status to users',
+          userVisibleHint: 'Controls user navigation and read access only, without stopping collection. Admins always retain access.',
           mode: 'Monitor mode',
           modeHint: 'Default is V1 (active probes). Switch to V2 only when you want passive aggregation; only one implementation can be active at a time.',
           modeV2: 'V2 passive monitoring',

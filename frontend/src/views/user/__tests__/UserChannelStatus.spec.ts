@@ -6,13 +6,14 @@ import type { MonitorMatrixResponse } from '@/api/channelMonitorV2'
 import UserChannelStatus from '../UserChannelStatus.vue'
 import Select from '@/components/common/Select.vue'
 
-const mock = vi.hoisted(() => ({ channels: vi.fn(), groups: vi.fn(), rates: vi.fn(), plaza: vi.fn(), keys: vi.fn(), matrix: vi.fn(), snapshot: vi.fn(), scope: vi.fn(), push: vi.fn(), app: {} as { cachedPublicSettings: Record<string, unknown> } }))
+const mock = vi.hoisted(() => ({ channels: vi.fn(), groups: vi.fn(), rates: vi.fn(), plaza: vi.fn(), keys: vi.fn(), matrix: vi.fn(), snapshot: vi.fn(), scope: vi.fn(), push: vi.fn(), auth: { isAdmin: false }, app: {} as { cachedPublicSettings: Record<string, unknown> } }))
 vi.mock('@/api/channels', () => ({ default: { getAvailable: mock.channels } }))
 vi.mock('@/api/groups', () => ({ default: { getAvailable: mock.groups, getUserGroupRates: mock.rates } }))
 vi.mock('@/api/modelPlaza', () => ({ modelPlazaAPI: { getModelPlaza: mock.plaza } }))
 vi.mock('@/api/channelMonitorV2', () => ({ getMatrix: mock.matrix, getSnapshot: mock.snapshot, getDisplayScope: mock.scope }))
 vi.mock('../keysConsole', async () => ({ ...await vi.importActual('../keysConsole'), collectKeys: mock.keys }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => mock.app }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => mock.auth }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mock.push }) }))
 vi.mock('vue-i18n', async () => ({ ...await vi.importActual('vue-i18n'), useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
@@ -33,6 +34,7 @@ const selectControl = (wrapper: VueWrapper, id: string) => wrapper.findAllCompon
 const clickGroup = async (wrapper: VueWrapper, index: number) => { selectControl(wrapper, 'monitor-group').vm.$emit('update:modelValue', index + 1); await settle() }
 beforeEach(() => {
   vi.useRealTimers(); vi.clearAllMocks()
+  mock.auth.isAdmin = false
   mock.app = reactive({ cachedPublicSettings: { channel_monitor_enabled: true, channel_monitor_mode: 'v2', model_plaza_enabled: true, available_channels_enabled: true, api_base_url: 'https://api.example.test', server_utc_offset: '+08:00' } })
   mock.channels.mockResolvedValue(channels()); mock.groups.mockResolvedValue([group(1), group(2), group(3, 'composite')]); mock.rates.mockResolvedValue({ 2: .085 })
   mock.plaza.mockResolvedValue({ groups: plaza() }); mock.keys.mockResolvedValue([key(1, 1)])
@@ -42,6 +44,23 @@ beforeEach(() => {
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.useRealTimers() })
 
 describe('新版普通用户渠道状态业务和生命周期', () => {
+  it('用户入口关闭和采集暂停时，管理员仍读取管理端真实数据并提示历史状态', async () => {
+    mock.auth.isAdmin = true
+    mock.app.cachedPublicSettings.channel_monitor_enabled = false
+    mock.app.cachedPublicSettings.channel_monitor_user_visible = false
+    const wrapper = createView(); await settle()
+    expect(mock.matrix).toHaveBeenCalledWith(expect.anything(), 'platform_group_model', true, expect.anything())
+    expect(mock.snapshot).toHaveBeenCalledWith(expect.anything(), true, expect.anything())
+    expect(wrapper.text()).toContain('channelMonitorV2.collectionPaused')
+    expect(card(wrapper).exists()).toBe(true)
+  })
+
+  it('普通用户不能借已打开的页面读取隐藏监控', async () => {
+    mock.app.cachedPublicSettings.channel_monitor_user_visible = false
+    createView(); await settle()
+    expect(mock.matrix).not.toHaveBeenCalled()
+    expect(mock.snapshot).not.toHaveBeenCalled()
+  })
   it('优先有 Key 的厂商，多厂商有 Key 时优先 OpenAI，分组按实际倍率降序', async () => {
     mock.keys.mockResolvedValue([key(1, 1), key(2, 2), key(3, 3)])
     const wrapper = createView(); await settle()

@@ -75,7 +75,7 @@ const items = computed(() => userConsoleNavigation({
   simple: authStore.isSimpleMode,
   backend: appStore.backendModeEnabled,
   // 未拿到明确开启值时不提前展示；管理员例外由导航统一处理。
-  monitor: appStore.cachedPublicSettings?.channel_monitor_enabled === true,
+  monitor: resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.channelMonitor),
 }))
 const activePath = computed(() => userConsoleActivePath(route.path))
 const walletVisible = computed(() => items.value.some(item => item.path === '/redeem'))

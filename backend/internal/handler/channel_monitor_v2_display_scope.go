@@ -47,7 +47,12 @@ func (h *ChannelMonitorV2Handler) DisplayScope(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, buildChannelMonitorDisplayScope(*cfg, groups))
+	scopeConfig := *cfg
+	// 管理员查看暂停配置的历史时仍需保留分组和模型范围，不修改实际采集开关。
+	if channelMonitorV2IsAdmin(c) {
+		scopeConfig.Enabled = true
+	}
+	response.Success(c, buildChannelMonitorDisplayScope(scopeConfig, groups))
 }
 
 func buildChannelMonitorDisplayScope(cfg service.ChannelMonitorV2Config, groups []service.Group) channelMonitorDisplayScope {

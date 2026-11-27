@@ -1,6 +1,7 @@
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
+    collectionPaused: '监控采集已暂停，当前展示已有历史数据。',
     title: '渠道监控',
     updating: '正在更新数据',
     updatedTo: '更新至 {time}',

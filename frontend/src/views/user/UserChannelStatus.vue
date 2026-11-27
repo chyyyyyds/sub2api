@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
     <div class="um-console" :aria-busy="loading">
+      <p v-if="app.cachedPublicSettings?.channel_monitor_enabled === false" role="status" class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{{ t('channelMonitorV2.collectionPaused') }}</p>
       <div class="um-layout">
         <div class="um-primary">
           <section class="um-panel um-filters um-compact-filters">

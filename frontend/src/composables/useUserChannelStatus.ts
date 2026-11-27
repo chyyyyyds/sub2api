@@ -5,14 +5,17 @@ import { modelPlazaAPI } from '@/api/modelPlaza'
 import * as monitorAPI from '@/api/channelMonitorV2'
 import type { MonitorMatrixRow, MonitorRange, MonitorCoverage } from '@/api/channelMonitorV2'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import type { ApiKey } from '@/types'
 import { collectKeys } from '@/views/user/keysConsole'
 import { buildCatalog, dimensionKey, indexMatrix, monitorFailure, relatedKeys, type CatalogModel, type MonitorFailure } from '@/views/user/channelStatusConsole'
 import { filterMonitoredCatalog } from '@/views/user/monitorPresentation'
 
-/** 用户页面只读适配，管理员身份访问此页也始终使用普通用户端点。 */
+/** 用户页面只读适配，管理员使用已鉴权的管理端监控读取接口。 */
 export function useUserChannelStatus() {
   const app = useAppStore()
+  const auth = useAuthStore()
   const range = ref<MonitorRange>('24h')
   const platform = ref('')
   const groupId = ref<number | null>(null)
@@ -27,7 +30,7 @@ export function useUserChannelStatus() {
   const issues = ref<string[]>([])
   const refreshSeconds = ref(300)
   const now = ref(Date.now())
-  const enabled = computed(() => app.cachedPublicSettings?.channel_monitor_enabled !== false && app.cachedPublicSettings?.channel_monitor_mode === 'v2')
+  const enabled = computed(() => app.cachedPublicSettings?.channel_monitor_mode === 'v2' && (auth.isAdmin || resolveFeatureFlag(app.cachedPublicSettings, FeatureFlags.channelMonitor)))
   const keyedGroups = computed(() => new Set(keys.value.map(key => key.group_id)))
   // 按真实分组关联 Key，兼容 Composite 在多个厂商目录中的投影。
   const vendors = computed(() => {
@@ -80,8 +83,8 @@ export function useUserChannelStatus() {
         userChannelsAPI.getAvailable(withSignal), userGroupsAPI.getAvailable(withSignal), userGroupsAPI.getUserGroupRates(withSignal),
         settings?.model_plaza_enabled === true ? modelPlazaAPI.getModelPlaza(withSignal) : Promise.resolve({ groups: [] }),
         collectKeys({}, request.signal),
-        enabled.value ? monitorAPI.getMatrix(filter, 'platform_group_model', false, request.signal) : Promise.resolve(null),
-        enabled.value ? monitorAPI.getSnapshot(filter, false, request.signal) : Promise.resolve(null),
+        enabled.value ? monitorAPI.getMatrix(filter, 'platform_group_model', auth.isAdmin, request.signal) : Promise.resolve(null),
+        enabled.value ? monitorAPI.getSnapshot(filter, auth.isAdmin, request.signal) : Promise.resolve(null),
         enabled.value ? monitorAPI.getDisplayScope(request.signal) : Promise.resolve(null)
       ] as const), aborted])
       if (disposed || id !== sequence) return
