@@ -1,0 +1,905 @@
+{
+  "deployment": {
+    "status": "deployed",
+    "image": "sub2api-v11-prod:koko-c2-release-v666",
+    "image_id": "sha256:e9034f1fee1ed2ea08d4cb1434c982a25794153a5f726e48ae0c248bf2e63d50",
+    "architecture": "arm64",
+    "version": "6.6.6",
+    "global_creation_enabled": false,
+    "new_video_tasks": 0,
+    "migrations_applied": [
+      "248_koko_video_tasks.sql",
+      "249_koko_video_group_gate.sql",
+      "250_koko_video_usage_metadata.sql"
+    ],
+    "smoke_routes": [
+      "/login",
+      "/ai-creation/chat",
+      "/ai-creation/image",
+      "/ai-creation/video",
+      "/admin/accounts",
+      "/admin/groups",
+      "/admin/channels",
+      "/admin/usage",
+      "/usage",
+      "/canvas/image"
+    ],
+    "asset_hash_checks": 445,
+    "public_health": 200,
+    "other_containers_unchanged": true,
+    "app_env_mount_network_unchanged": true,
+    "elapsed_seconds": 11.04,
+    "rollback_image": "sub2api-v11-prod:koko-c2-rollback-20261028"
+  },
+  "final_state": {
+    "health": "healthy",
+    "binary_sha256_matches": true,
+    "release_binary_sha256": "a0c6fbe1411a5db9faefe693b3bfa186867c64d74af75cdb7053637ee1f3d331",
+    "counts": {
+      "users": 29,
+      "accounts": 13,
+      "usage_logs": 193,
+      "video_tasks": 0,
+      "koko_usage_logs": 0,
+      "migrations": 301
+    },
+    "relation": {
+      "group_id": 7,
+      "status": "disabled",
+      "rate_multiplier": "1.0000",
+      "creation_enabled": false,
+      "account_linked": true,
+      "channel_linked": true,
+      "models": 5
+    },
+    "global_creation_enabled": false,
+    "real_video_posts": 0,
+    "public_health": 200
+  },
+  "preflight": {
+    "healthy": true,
+    "all_applied_migrations_verified": true,
+    "unchanged_baseline_migration_count": 298,
+    "accepted_koko_line_endings": [
+      "248_koko_video_tasks.sql",
+      "249_koko_video_group_gate.sql"
+    ],
+    "applied_migration_count": 301,
+    "pending_migrations": [],
+    "counts_before": "users|29\naccounts|12\nusage_logs|193",
+    "fresh_dump_bytes": 1061014,
+    "release_binary_sha256": "a0c6fbe1411a5db9faefe693b3bfa186867c64d74af75cdb7053637ee1f3d331",
+    "mock_excluded_from_release": true,
+    "lock_timeout_seconds": 5
+  },
+  "real_configuration": {
+    "account_id": 13,
+    "name": "KOKO Video",
+    "account_status": "active",
+    "upstream_balance": "155",
+    "upstream_currency": "points",
+    "models": [
+      {
+        "id": "minimax-h3-933",
+        "name": "minimax-h3 1k 930",
+        "type": "video",
+        "enabled": true,
+        "maintenance": false,
+        "max_prompt_length": 10000,
+        "duration": 15,
+        "durations": [
+          15
+        ],
+        "ratio": [
+          "9:16",
+          "1:1",
+          "3:4",
+          "4:3",
+          "16:9"
+        ],
+        "resolutions": [
+          "1K"
+        ],
+        "reference_images": {
+          "supported": true,
+          "max": 9,
+          "formats": [
+            "jpeg",
+            "png",
+            "webp"
+          ]
+        },
+        "reference_audios": {
+          "supported": false,
+          "max": 0,
+          "formats": [
+            "mp3",
+            "wav",
+            "m4a",
+            "aac",
+            "flac"
+          ]
+        },
+        "duration_prices": {
+          "15": 20
+        },
+        "requires_image": null,
+        "evidence_source": "GET /models"
+      },
+      {
+        "id": "oo-sd25-1080p",
+        "name": "OOseedance2.5 1080p超分 903参数",
+        "type": "video",
+        "enabled": true,
+        "maintenance": false,
+        "max_prompt_length": 8000,
+        "duration": 30,
+        "durations": [
+          30
+        ],
+        "ratio": [
+          "9:16",
+          "1:1",
+          "3:4",
+          "4:3",
+          "16:9"
+        ],
+        "resolutions": [
+          "1080p"
+        ],
+        "reference_images": {
+          "supported": true,
+          "max": 9,
+          "formats": [
+            "jpeg",
+            "png",
+            "webp"
+          ]
+        },
+        "reference_audios": {
+          "supported": true,
+          "max": 3,
+          "formats": [
+            "mp3",
+            "wav",
+            "m4a",
+            "aac",
+            "flac"
+          ]
+        },
+        "duration_prices": {
+          "30": 40
+        },
+        "requires_image": null,
+        "evidence_source": "GET /models"
+      },
+      {
+        "id": "mm-h3-768-stable",
+        "name": "minimaxh3 稳定版 参数903",
+        "type": "video",
+        "enabled": true,
+        "maintenance": false,
+        "max_prompt_length": 12000,
+        "duration": 30,
+        "durations": [
+          15,
+          30
+        ],
+        "ratio": [
+          "9:16",
+          "1:1",
+          "3:4",
+          "4:3",
+          "16:9"
+        ],
+        "resolutions": [
+          "768p"
+        ],
+        "reference_images": {
+          "supported": true,
+          "max": 9,
+          "formats": [
+            "jpeg",
+            "png",
+            "webp"
+          ]
+        },
+        "reference_audios": {
+          "supported": true,
+          "max": 3,
+          "formats": [
+            "mp3",
+            "wav",
+            "m4a",
+            "aac",
+            "flac"
+          ]
+        },
+        "duration_prices": {
+          "15": 20,
+          "30": 40
+        },
+        "requires_image": null,
+        "evidence_source": "GET /models"
+      },
+      {
+        "id": "pp-sd25-stable",
+        "name": "PPseedance2.5 稳定满血版！（支持多分辨率720/1080）",
+        "type": "video",
+        "enabled": true,
+        "maintenance": false,
+        "max_prompt_length": 0,
+        "duration": 30,
+        "durations": [
+          30
+        ],
+        "ratio": [
+          "9:16",
+          "1:1",
+          "3:4",
+          "4:3",
+          "16:9"
+        ],
+        "resolutions": [
+          "720p",
+          "1080p"
+        ],
+        "reference_images": {
+          "supported": true,
+          "max": 10,
+          "formats": [
+            "jpeg",
+            "png",
+            "webp"
+          ]
+        },
+        "reference_audios": {
+          "supported": false,
+          "max": 0,
+          "formats": [
+            "mp3",
+            "wav",
+            "m4a",
+            "aac",
+            "flac"
+          ]
+        },
+        "duration_prices": {
+          "30": 65
+        },
+        "requires_image": null,
+        "evidence_source": "GET /models"
+      },
+      {
+        "id": "dp-sd20",
+        "name": "seedance2.0 满血版",
+        "type": "video",
+        "enabled": true,
+        "maintenance": false,
+        "max_prompt_length": 8000,
+        "duration": 15,
+        "durations": [
+          5,
+          15
+        ],
+        "ratio": [
+          "9:16",
+          "1:1",
+          "3:4",
+          "4:3",
+          "16:9"
+        ],
+        "resolutions": [
+          "720p"
+        ],
+        "reference_images": {
+          "supported": true,
+          "max": 9,
+          "formats": [
+            "jpeg",
+            "png",
+            "webp"
+          ]
+        },
+        "reference_audios": {
+          "supported": false,
+          "max": 0,
+          "formats": [
+            "mp3",
+            "wav",
+            "m4a",
+            "aac",
+            "flac"
+          ]
+        },
+        "duration_prices": {
+          "15": 25,
+          "5": 25
+        },
+        "requires_image": null,
+        "evidence_source": "GET /models"
+      }
+    ],
+    "group_id": 7,
+    "group_status": "disabled",
+    "group_rate_multiplier": 1,
+    "channel_id": 10,
+    "initialize_first": {
+      "account_id": 13,
+      "group_id": 7,
+      "channel_id": 10,
+      "models": [
+        "minimax-h3-933",
+        "oo-sd25-1080p",
+        "mm-h3-768-stable",
+        "pp-sd25-stable",
+        "dp-sd20"
+      ],
+      "creation_enabled": false
+    },
+    "initialize_second": {
+      "account_id": 13,
+      "group_id": 7,
+      "channel_id": 10,
+      "models": [
+        "minimax-h3-933",
+        "oo-sd25-1080p",
+        "mm-h3-768-stable",
+        "pp-sd25-stable",
+        "dp-sd20"
+      ],
+      "creation_enabled": false
+    },
+    "creation_gate": {
+      "enabled": false
+    },
+    "existing_group_rates_unchanged": true,
+    "real_video_posts": 0,
+    "model_pricing": [
+      {
+        "models": [
+          "minimax-h3-933"
+        ],
+        "billing_mode": "video",
+        "per_request_price": "8.0000000000"
+      },
+      {
+        "models": [
+          "oo-sd25-1080p"
+        ],
+        "billing_mode": "video",
+        "per_request_price": "8.0000000000"
+      },
+      {
+        "models": [
+          "mm-h3-768-stable"
+        ],
+        "billing_mode": "video",
+        "per_request_price": "8.0000000000"
+      },
+      {
+        "models": [
+          "pp-sd25-stable"
+        ],
+        "billing_mode": "video",
+        "per_request_price": "8.0000000000"
+      },
+      {
+        "models": [
+          "dp-sd20"
+        ],
+        "billing_mode": "video",
+        "per_request_price": "8.0000000000"
+      }
+    ]
+  },
+  "real_ui": {
+    "account_id": 13,
+    "group_id": 7,
+    "channel_id": 10,
+    "models": 5,
+    "creation_enabled": false,
+    "page_errors": [],
+    "real_video_posts": 0,
+    "static_source": "最终部署的同一前端构建产物；业务 API 通过站点 HTTPS 访问甲骨文真实 Go/PG 服务。"
+  },
+  "go_results": [
+    {
+      "name": "format",
+      "exit_code": 0
+    },
+    {
+      "name": "generate",
+      "exit_code": 0
+    },
+    {
+      "name": "koko-integration",
+      "exit_code": 0
+    },
+    {
+      "name": "koko-regression",
+      "exit_code": 0
+    }
+  ],
+  "frontend": {
+    "full_suite": {
+      "files_passed": 392,
+      "tests_passed": 3213
+    },
+    "final_affected_suite": {
+      "files_passed": 3,
+      "tests_passed": 41
+    },
+    "final_build_exit": 0
+  },
+  "integration_main_passes": 24,
+  "mock": {
+    "tasks": [
+      {
+        "id": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+        "model": "mock-koko-video",
+        "actual_model": "mock-koko-video",
+        "status": "COMPLETED",
+        "billing_state": "CAPTURED",
+        "charge": "8.00000000",
+        "download_state": "AVAILABLE",
+        "duration": 5,
+        "resolution": "768p",
+        "created_at": "2026-10-29T09:16:09.864165+08:00",
+        "updated_at": "2026-10-29T09:17:07.595541+08:00",
+        "completed_at": "2026-10-29T09:17:07.595541+08:00",
+        "retention_expires_at": null,
+        "api_key_id": 1,
+        "api_key_name": "KOKO Mock 测试 Key",
+        "api_key_status": "active",
+        "error_code": ""
+      },
+      {
+        "id": "vtsk_fcfab414ebaf444abd42de4843f567fc",
+        "model": "mock-koko-video",
+        "actual_model": "mock-koko-video",
+        "status": "FAILED",
+        "billing_state": "RELEASED",
+        "charge": "8.00000000",
+        "download_state": "NOT_READY",
+        "duration": 5,
+        "resolution": "768p",
+        "created_at": "2026-10-29T09:16:11.864024+08:00",
+        "updated_at": "2026-10-29T09:17:09.595679+08:00",
+        "completed_at": null,
+        "retention_expires_at": null,
+        "api_key_id": 1,
+        "api_key_name": "KOKO Mock 测试 Key",
+        "api_key_status": "active",
+        "error_code": ""
+      }
+    ],
+    "audits": [
+      {
+        "task": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+        "account_id": 1,
+        "group_id": 2,
+        "channel_id": 1,
+        "pricing_snapshot": {
+          "base_price": "8.0000000000",
+          "group_multiplier": "1.0000",
+          "charge": "8.00000000",
+          "currency": "USD",
+          "duration": 5,
+          "resolution": "768p",
+          "tier": "duration=5;resolution=768p;mode=text-to-video",
+          "account_multiplier": "1",
+          "account_cost": "8.00000000",
+          "source": "channel"
+        },
+        "financial": {
+          "id": 1,
+          "user_id": 2,
+          "api_key_id": 1,
+          "funding_source": "wallet",
+          "subscription_id": null,
+          "currency": "USD",
+          "amount": "8.00000000",
+          "captured_amount": "8.00000000",
+          "state": "CAPTURED",
+          "finalized_at": "2026-10-29T09:17:09.603718+08:00"
+        },
+        "billing_events": [
+          {
+            "id": 5,
+            "operation": "CACHE_FINAL",
+            "request_id": "video:cache:vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:17:09.632494+08:00"
+          },
+          {
+            "id": 1,
+            "operation": "CACHE_HOLD",
+            "request_id": "video:hold:vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:16:15.868194+08:00"
+          },
+          {
+            "id": 3,
+            "operation": "CAPTURE",
+            "request_id": "video:cap:vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:17:09.603718+08:00"
+          }
+        ],
+        "task_events": [
+          {
+            "event_type": "CREATED",
+            "event_key": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769:created",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:16:09.864165+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "RUNNING",
+            "event_key": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769:1",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:16:13.860634+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "COMPLETED",
+            "event_key": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769:2",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:17:07.59565+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "CAPTURED",
+            "event_key": "video:cap:vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:17:09.603718+08:00",
+            "payload": {}
+          }
+        ]
+      },
+      {
+        "task": "vtsk_fcfab414ebaf444abd42de4843f567fc",
+        "account_id": 1,
+        "group_id": 2,
+        "channel_id": 1,
+        "pricing_snapshot": {
+          "base_price": "8.0000000000",
+          "group_multiplier": "1.0000",
+          "charge": "8.00000000",
+          "currency": "USD",
+          "duration": 5,
+          "resolution": "768p",
+          "tier": "duration=5;resolution=768p;mode=text-to-video",
+          "account_multiplier": "1",
+          "account_cost": "8.00000000",
+          "source": "channel"
+        },
+        "financial": {
+          "id": 2,
+          "user_id": 2,
+          "api_key_id": 1,
+          "funding_source": "wallet",
+          "subscription_id": null,
+          "currency": "USD",
+          "amount": "8.00000000",
+          "captured_amount": "0.00000000",
+          "state": "RELEASED",
+          "finalized_at": "2026-10-29T09:17:09.623036+08:00"
+        },
+        "billing_events": [
+          {
+            "id": 6,
+            "operation": "CACHE_FINAL",
+            "request_id": "video:cache:vtsk_fcfab414ebaf444abd42de4843f567fc",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:17:09.635461+08:00"
+          },
+          {
+            "id": 2,
+            "operation": "CACHE_HOLD",
+            "request_id": "video:hold:vtsk_fcfab414ebaf444abd42de4843f567fc",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:16:15.871108+08:00"
+          },
+          {
+            "id": 4,
+            "operation": "RELEASE",
+            "request_id": "video:rel:vtsk_fcfab414ebaf444abd42de4843f567fc",
+            "status": "APPLIED",
+            "attempts": 0,
+            "last_error_code": null,
+            "payload_hash": "f1e952dceab711d51de8454775bc285c82fdb6df4dc80dec466427fd91abd287",
+            "applied_at": "2026-10-29T09:17:09.623036+08:00"
+          }
+        ],
+        "task_events": [
+          {
+            "event_type": "CREATED",
+            "event_key": "vtsk_fcfab414ebaf444abd42de4843f567fc:created",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:16:11.864024+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "RUNNING",
+            "event_key": "vtsk_fcfab414ebaf444abd42de4843f567fc:1",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:16:15.860054+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "FAILED",
+            "event_key": "vtsk_fcfab414ebaf444abd42de4843f567fc:2",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:17:09.595777+08:00",
+            "payload": {}
+          },
+          {
+            "event_type": "RELEASED",
+            "event_key": "video:rel:vtsk_fcfab414ebaf444abd42de4843f567fc",
+            "actor_type": "system",
+            "actor_id": null,
+            "created_at": "2026-10-29T09:17:09.623036+08:00",
+            "payload": {}
+          }
+        ]
+      }
+    ],
+    "balance_and_frozen": "92.00000000|0.00000000",
+    "usage_count_and_cost": "1|8.0000000000",
+    "download_checks": [
+      {
+        "method": "GET",
+        "headers": {},
+        "status": 200,
+        "content_length": "32",
+        "content_range": null,
+        "bytes_read": 32
+      },
+      {
+        "method": "HEAD",
+        "headers": {},
+        "status": 200,
+        "content_length": "32",
+        "content_range": null,
+        "bytes_read": 0
+      },
+      {
+        "method": "GET",
+        "headers": {
+          "Range": "bytes=0-7"
+        },
+        "status": 206,
+        "content_length": "8",
+        "content_range": "bytes 0-7/32",
+        "bytes_read": 8
+      },
+      {
+        "method": "GET",
+        "headers": {
+          "Range": "bytes=100-200"
+        },
+        "status": 416,
+        "content_length": "0",
+        "content_range": "bytes */32",
+        "bytes_read": 0
+      }
+    ],
+    "cross_key_status": 404,
+    "jwt_history_count": 2
+  },
+  "mock_user_usage": [
+    {
+      "id": 1,
+      "user_id": 2,
+      "api_key_id": 1,
+      "group_id": 2,
+      "account_id": 1,
+      "request_id": "video:cap:vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+      "model": "mock-koko-video",
+      "media_type": "video",
+      "billing_mode": "video",
+      "video_count": 1,
+      "video_duration_seconds": 5,
+      "video_resolution": "768p",
+      "rate_multiplier": 1,
+      "total_cost": 8,
+      "actual_cost": 8,
+      "duration_ms": 57731,
+      "video_task_id": "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+      "video_pricing_snapshot": {
+        "base_price": "8.0000000000",
+        "group_multiplier": "1.0000",
+        "charge": "8.00000000",
+        "currency": "USD",
+        "duration": 5,
+        "resolution": "768p",
+        "tier": "duration=5;resolution=768p;mode=text-to-video"
+      }
+    }
+  ],
+  "mock_recovery": {
+    "user_id": 3,
+    "status": "COMPLETED",
+    "billing_state": "CAPTURED",
+    "submit_attempts": 1,
+    "lease_epoch": 2,
+    "usage_count": 1,
+    "balance": "12.00000000",
+    "frozen_balance": "0.00000000"
+  },
+  "mock_cache": {
+    "task": "vtsk_99d6a84934834d5c96c24d60b3d69e90",
+    "held_balance_and_frozen": "0.00000000|8.00000000",
+    "cache_after_hold": "missing",
+    "legacy_chat_denied_status": 403,
+    "final_balance_and_frozen": "8.00000000|0.00000000",
+    "final_status": "FAILED",
+    "billing_state": "RELEASED",
+    "usage_count": 0
+  },
+  "browser": {
+    "checks": [
+      "01-mock-account",
+      "02-mock-initialization",
+      "04-mock-failed-refund",
+      "03-mock-success-usage",
+      "03b-mock-success-settlement",
+      "05-user-video-usage",
+      "06-user-task-center",
+      "Key 切换保留原任务与下载归属；维护模型不出现在可用选择中",
+      "video-390",
+      "video-768",
+      "video-1280",
+      "video-1920"
+    ],
+    "page_errors": [],
+    "static_source": "与部署镜像相同的前端构建产物，浏览器静态资源就地加载；所有业务 API 经 SSH 转发访问甲骨文隔离 Go/PG 服务。"
+  },
+  "browser_recovery": {
+    "id": "vtsk_9d65ddcda8e74c3792740615351f4d5e",
+    "user_id": 3,
+    "browser_closed_after_creation": true,
+    "restored_after_workers_restart": true,
+    "restored_after_browser_reload": true,
+    "unknown_expiry": true,
+    "page_errors": []
+  },
+  "initialization": {
+    "initialization_first": {
+      "account_id": 1,
+      "group_id": 2,
+      "channel_id": 1,
+      "models": [
+        "mock-koko-video"
+      ],
+      "creation_enabled": false
+    },
+    "initialization_second": {
+      "account_id": 1,
+      "group_id": 2,
+      "channel_id": 1,
+      "models": [
+        "mock-koko-video"
+      ],
+      "creation_enabled": false
+    },
+    "initial_group_status": "disabled",
+    "snapshot": {
+      "account": {
+        "status": "active",
+        "balance": "10000",
+        "currency": "points"
+      },
+      "models": [
+        {
+          "id": "mock-koko-video",
+          "name": "Mock KOKO 视频",
+          "type": "video",
+          "enabled": true,
+          "maintenance": false,
+          "max_prompt_length": 10000,
+          "duration": 0,
+          "durations": [
+            5,
+            15,
+            30
+          ],
+          "ratio": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ],
+          "resolutions": [
+            "768p",
+            "1080p"
+          ],
+          "reference_images": {
+            "supported": true,
+            "max": 9,
+            "formats": null
+          },
+          "reference_audios": {
+            "supported": false,
+            "max": 0,
+            "formats": null
+          },
+          "duration_prices": {
+            "15": 20,
+            "30": 40,
+            "5": 20
+          },
+          "modes": [
+            "text-to-video",
+            "reference"
+          ],
+          "requires_image": false,
+          "evidence_source": "GET /models"
+        },
+        {
+          "id": "mock-maintenance",
+          "name": "Mock 维护模型",
+          "type": "video",
+          "enabled": false,
+          "maintenance": true,
+          "max_prompt_length": 0,
+          "duration": 0,
+          "durations": null,
+          "ratio": null,
+          "resolutions": null,
+          "reference_images": {
+            "supported": false,
+            "max": 0,
+            "formats": null
+          },
+          "reference_audios": {
+            "supported": false,
+            "max": 0,
+            "formats": null
+          },
+          "duration_prices": null,
+          "requires_image": null,
+          "evidence_source": "GET /models"
+        }
+      ],
+      "group_ids": null
+    },
+    "quote": {
+      "base_price": "8.0000000000",
+      "group_multiplier": "1.0000",
+      "charge": "8.00000000",
+      "currency": "USD"
+    },
+    "tasks": [
+      "vtsk_5c7c6513a2dc4959a49d0a26c2a5a769",
+      "vtsk_fcfab414ebaf444abd42de4843f567fc"
+    ]
+  },
+  "first_deployment_rollback": {
+    "rolled_back": true,
+    "tables_preserved": true
+  }
+}
