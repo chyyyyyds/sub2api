@@ -134,6 +134,25 @@ func TestKokoSubmissionUncertainty(t *testing.T) {
 		require.Equal(t, c.rejected, pe.Rejected)
 	}
 }
+
+func TestKokoRejectionPreservesSafeDetails(t *testing.T) {
+	p := NewKokoVideoProvider()
+	p.Client.Transport = kokoTestTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Header: http.Header{"X-Request-Id": []string{"upstream_trace_123"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"INVALID_REFERENCE_MEDIA","message":"参考图片无法读取，api_key=mock-only https://example.com/private?token=secret-token-123"}}`))}, nil
+	})
+	_, err := p.Submit(context.Background(), kokoTestAccount(), VideoCreateRequest{}, "stable_mock_key")
+	var pe *KokoProviderError
+	require.ErrorAs(t, err, &pe)
+	require.True(t, pe.Rejected)
+	require.Equal(t, "KOKO_INVALID_REFERENCE_MEDIA", pe.Code)
+	require.Equal(t, "INVALID_REFERENCE_MEDIA", pe.ProviderCode)
+	require.Equal(t, 400, pe.HTTPStatus)
+	require.Equal(t, "upstream_trace_123", pe.RequestID)
+	require.Contains(t, pe.ProviderMessage, "参考图片无法读取")
+	require.NotContains(t, pe.ProviderMessage, "mock-only")
+	require.NotContains(t, pe.ProviderMessage, "secret-token-123")
+	require.NotContains(t, pe.ProviderMessage, "https://")
+}
 func TestVideoDownloadSecurity(t *testing.T) {
 	for _, host := range []string{"https://evil.example/a", "http://pay.kokoai.online/a", "https://pay.kokoai.online.evil/a", "https://user:pass@pay.kokoai.online/a", "https://cdn.dola.com:444/a", "https://127.0.0.1/a"} {
 		u, _ := url.Parse(host)

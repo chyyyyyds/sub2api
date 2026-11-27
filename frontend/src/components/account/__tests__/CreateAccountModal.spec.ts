@@ -655,12 +655,12 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     })
   })
 
-  it('groups the aggregators on their own row below the CN providers', () => {
+  it('groups the aggregators and video entry below the CN providers', () => {
     const wrapper = mountModal()
     const labels = (testid: string) =>
       wrapper.get(`[data-testid="${testid}"]`).findAll('button').map(button => button.text().trim())
     expect(labels('platform-row-cn')).toEqual(['Kimi', 'Zhipu GLM', 'DeepSeek', 'MiniMax'])
-    expect(labels('platform-row-aggregators')).toEqual(['OpenCode', 'Command Code', 'Cline'])
+    expect(labels('platform-row-aggregators')).toEqual(['OpenCode', 'Command Code', 'Cline', '视频创作'])
   })
 
   it('creates a Cline account without an account type and with only the Chat Completions endpoint', async () => {

@@ -2,7 +2,7 @@
   <div class="video-studio">
     <aside class="video-history">
       <div class="video-heading"><h2>生成记录</h2><span>{{ tasks.length }}</span></div>
-      <button class="video-secondary video-new" type="button" @click="newProject"><Icon name="plus" size="sm" />新建创作</button>
+      <button class="video-secondary video-new" type="button" :disabled="submitting" @click="newProject"><Icon name="plus" size="sm" />{{ pending ? '重新编辑创作' : '新建创作' }}</button>
       <div class="video-history-filter"><select v-model="filter" aria-label="筛选生成记录"><option>全部</option><option>处理中</option><option>已完成</option><option>失败</option></select><button type="button" :disabled="refreshing" aria-label="刷新生成记录" @click="refresh"><Icon name="refresh" size="sm" /></button></div>
       <p v-if="!visible.length" class="video-empty-history">还没有生成记录<br><small>写下想法，开始第一条视频</small></p>
       <button v-for="task in visible" :key="task.id" class="video-history-item" :class="{ selected: selectedId === task.id }" type="button" @click="selectedId = task.id">
@@ -29,8 +29,8 @@
       <p v-if="!referencesValid && model" class="video-warning">请检查参考素材数量和必需参考图。</p>
       <p v-if="quote" class="video-price">本次费用 <strong>${{ quote.charge }}</strong><small>成功后结算，失败退回预留金额</small></p>
       <p v-if="quoteError" class="video-warning">{{ quoteError }}</p><p v-if="error" class="video-warning" role="alert">{{ error }}</p>
-      <p v-if="pending" class="video-warning">正在确认上次提交，系统会自动查询是否已创建，避免重复生成。</p>
-      <button type="button" class="video-generate" :disabled="!canSubmit" @click="submit"><Icon name="sparkles" size="sm" />{{ submitting ? '正在创建任务…' : pending ? '确认上次提交' : '开始生成' }}</button>
+      <p v-if="pending" class="video-warning">{{ pendingNotice || '正在确认上次提交，系统会自动查询是否已创建。也可重新编辑后确认，系统会防止重复生成。' }}</p>
+      <button type="button" class="video-generate" :disabled="!canSubmit" @click="submit"><Icon name="sparkles" size="sm" />{{ submitting ? '正在创建任务…' : pending ? (!pending.input && draftValid ? '确认并提交' : '确认上次提交') : '开始生成' }}</button>
       <p class="video-helper">高峰期上游受理可能超过 100 秒。提交后会自动跟进，无需重复点击。</p>
       </div>
     </section>
@@ -66,6 +66,7 @@ const duration = ref(30), ratio = ref('16:9'), error = ref(''), filter = ref('�
 const quote = ref<VideoQuote | null>(null), quoteError = ref(''), selectedId = ref('')
 const previewURL = ref(''), previewLoading = ref(false), previewError = ref(''), downloading = ref(false), previewRatio = ref('16:9')
 const pending = ref<{ id: string; input?: VideoInput; hash: string; owner: number; key: number } | null>(null)
+const pendingNotice = ref('')
 const nextCursor = ref(''), loadingMore = ref(false)
 let epoch = 0, quoteEpoch = 0, previewEpoch = 0, controller = new AbortController(), refreshInFlight = false
 const model = computed(() => models.value.find(m => m.id === props.credential?.model))
@@ -74,13 +75,28 @@ const sameKey = computed(() => !!props.credential && props.credential.keyId === 
 const terminal = (task: VideoTask) => ['COMPLETED', 'FAILED'].includes(task.status)
 const visible = computed(() => tasks.value.filter(t => filter.value === '全部' || (filter.value === '处理中' ? !terminal(t) : filter.value === '已完成' ? t.status === 'COMPLETED' : t.status === 'FAILED')))
 const referencesValid = computed(() => !!model.value && (!model.value.requires_image || imageFiles.value.length > 0) && imageFiles.value.length <= model.value.reference_images.max && audioFiles.value.length <= model.value.reference_audios.max && (!imageFiles.value.length || model.value.reference_images.supported) && (!audioFiles.value.length || model.value.reference_audios.supported))
-const canSubmit = computed(() => !!props.credential && !props.locked && !submitting.value && !imagesReading.value && !audiosReading.value && (!!pending.value?.input || !!model.value?.creation_enabled && !!prompt.value.trim() && !!quote.value && referencesValid.value && (!model.value.max_prompt_length || prompt.value.length <= model.value.max_prompt_length)))
+const draftValid = computed(() => !!model.value?.creation_enabled && !!prompt.value.trim() && !!quote.value && referencesValid.value && (!model.value.max_prompt_length || prompt.value.length <= model.value.max_prompt_length))
+// 恢复提交不依赖草稿完整性；刷新后即使提示词丢失，也必须允许先查找原任务。
+const canSubmit = computed(() => !!props.credential && !props.locked && !submitting.value && !imagesReading.value && !audiosReading.value && (!!pending.value || draftValid.value))
 const previewTitle = computed(() => !selectedTask.value ? '让想法开始流动' : selectedTask.value.status === 'COMPLETED' ? '视频已生成' : selectedTask.value.status === 'FAILED' ? '这次生成未完成' : '视频正在制作中')
 const previewDescription = computed(() => !selectedTask.value ? '添加参考素材，描述画面，在这里迎接你的第一条视频。' : selectedTask.value.status === 'FAILED' ? '预留费用会自动退回，可调整描述后重新创作。' : selectedTask.value.status === 'COMPLETED' ? '载入预览或下载完整的 1080P 原视频。' : '上游受理和生成可能较慢，我们会每分钟自动更新进度。')
 function formatTime(value: string) { return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) }
 function pendingKey(c: CreationCredential) { return `koko-video-pending:${c.userId}:${c.keyId}` }
 function clearPreview() { previewEpoch++; if (previewURL.value) URL.revokeObjectURL(previewURL.value); previewURL.value = ''; previewError.value = ''; previewLoading.value = false }
-function newProject() { if (submitting.value || pending.value) return; selectedId.value = ''; prompt.value = ''; imageFiles.value = []; audioFiles.value = []; error.value = ''; clearPreview() }
+function newProject() {
+  if (submitting.value) return
+  // 未确认前沿用同一个幂等键，旧请求晚到也不能与重新编辑的请求生成两单。
+  if (pending.value) { pending.value.input = undefined; pendingNotice.value = '请重新填写并确认。系统会先查找原任务，避免重复生成和扣费。' }
+  selectedId.value = ''; prompt.value = ''; imageFiles.value = []; audioFiles.value = []; error.value = ''; clearPreview()
+}
+function savePending(c: CreationCredential) {
+  const p = pending.value
+  try { if (p) localStorage.setItem(pendingKey(c), JSON.stringify({ id: p.id, hash: p.hash, owner: p.owner, key: p.key })); else localStorage.removeItem(pendingKey(c)) } catch { /* 浏览器禁用存储时仍可在当前页面完成提交，不能把存储错误误判成网络失败。 */ }
+}
+function acceptTask(c: CreationCredential, task: VideoTask) {
+  pending.value = null; pendingNotice.value = ''; savePending(c); error.value = ''
+  tasks.value = [task, ...tasks.value.filter(t => t.id !== task.id)]; selectedId.value = task.id
+}
 watch(model, m => { if (!m?.durations.includes(duration.value)) duration.value = m?.durations[0] || 30; if (!m?.ratios.includes(ratio.value)) ratio.value = m?.ratios.includes('16:9') ? '16:9' : m?.ratios[0] || '16:9' })
 watch(() => [props.credential, model.value, duration.value, props.locked], async () => {
   const request = ++quoteEpoch, c = props.credential; quote.value = null; quoteError.value = ''
@@ -88,7 +104,7 @@ watch(() => [props.credential, model.value, duration.value, props.locked], async
   try { const price = await videoAPI.quote(c, { model: c.model, duration: duration.value, resolution: '1080p', mode: 'reference' }, controller.signal); if (request === quoteEpoch) quote.value = price } catch { if (request === quoteEpoch) quoteError.value = '费用暂时读取失败，请刷新重试。' }
 }, { immediate: true })
 watch(() => [props.userId, props.credential?.userId, props.credential?.keyId, props.credential?.model, props.locked], async () => {
-  const current = ++epoch; controller.abort(); controller = new AbortController(); models.value = []; tasks.value = []; selectedId.value = ''; nextCursor.value = ''; pending.value = null; clearPreview()
+  const current = ++epoch; controller.abort(); controller = new AbortController(); models.value = []; tasks.value = []; selectedId.value = ''; nextCursor.value = ''; pending.value = null; pendingNotice.value = ''; clearPreview()
   const c = props.credential
   if (c) { try { const saved = JSON.parse(localStorage.getItem(pendingKey(c)) || 'null'); if (saved?.owner === c.userId && saved?.key === c.keyId && typeof saved.id === 'string' && typeof saved.hash === 'string') pending.value = saved } catch { /* 只恢复任务标识，不持久保存素材和凭证。 */ } }
   if (c && !props.locked) { try { const catalog = await videoAPI.models(c, controller.signal); if (current === epoch) models.value = catalog } catch { if (current === epoch) error.value = '无法读取视频模型参数，请刷新页面。' } }
@@ -101,8 +117,13 @@ async function refresh() {
   try {
     const first = await videoAPI.history(controller.signal)
     if (current !== epoch) return
-    tasks.value = [...first.data, ...tasks.value.filter(old => !first.data.some(t => t.id === old.id))]; nextCursor.value = first.next_cursor || ''; error.value = ''
-    if (c && pending.value) { const recovered = await videoAPI.recover(c, pending.value.id, controller.signal); if (current !== epoch) return; if (recovered) { selectedId.value = recovered.id; pending.value = null; localStorage.removeItem(pendingKey(c)); if (!tasks.value.some(t => t.id === recovered.id)) tasks.value.unshift(recovered) } }
+    tasks.value = [...first.data, ...tasks.value.filter(old => !first.data.some(t => t.id === old.id))]; nextCursor.value = first.next_cursor || ''
+    if (c && pending.value) {
+      const id = pending.value.id, recovered = await videoAPI.recover(c, id, controller.signal)
+      if (current !== epoch || pending.value?.id !== id) return
+      if (recovered) acceptTask(c, recovered)
+      else if (!submitting.value) pendingNotice.value = '暂未查到上次任务。可确认上次提交，或点击“重新编辑创作”后提交，系统会防止重复生成。'
+    }
   } catch { if (current === epoch) error.value = '生成记录读取失败，稍后会自动重试。' } finally { refreshInFlight = false; refreshing.value = false }
 }
 async function loadMore() { if (!nextCursor.value || loadingMore.value) return; loadingMore.value = true; const current = epoch; try { const next = await videoAPI.history(controller.signal, nextCursor.value); if (current === epoch) { tasks.value.push(...next.data.filter(n => !tasks.value.some(t => t.id === n.id))); nextCursor.value = next.next_cursor || '' } } catch { error.value = '读取更多记录失败，请重试。' } finally { loadingMore.value = false } }
@@ -110,26 +131,39 @@ async function submit() {
   const c = props.credential; if (!c || !canSubmit.value) return
   const current = epoch; submitting.value = true; error.value = ''
   try {
+    if (pending.value) {
+      const id = pending.value.id, recovered = await videoAPI.recover(c, id, controller.signal)
+      if (current !== epoch || pending.value?.id !== id) return
+      if (recovered) { acceptTask(c, recovered); return }
+      if (!pending.value.input && !draftValid.value) {
+        pendingNotice.value = '未找到上次任务，请重新填写提示词、添加素材后确认提交；无需恢复与上次完全相同的内容。'
+        return
+      }
+    }
     const input: VideoInput = { model: c.model, prompt: prompt.value.trim(), duration: duration.value, ratio: ratio.value, resolution: '1080p', mode: 'reference', image_urls: imageFiles.value.map(f => f.url), audio_urls: audioFiles.value.map(f => f.url), count: 1 }
     if (!pending.value) {
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(input))))).map(n => n.toString(16).padStart(2, '0')).join('')
       if (current !== epoch) return
       pending.value = { id: crypto.randomUUID(), owner: c.userId, key: c.keyId, input, hash }
-      const p = pending.value
-      localStorage.setItem(pendingKey(c), JSON.stringify({ id: p.id, hash: p.hash, owner: p.owner, key: p.key }))
+      savePending(c)
     }
-    // 刷新后必须恢复原参数且摘要相同才能重发同一个幂等请求，避免生成第二条视频。
-    if (!pending.value.input) {
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(input))))).map(n => n.toString(16).padStart(2, '0')).join('')
-      if (pending.value.hash !== hash) { error.value = '请恢复上次提交的提示词、素材和比例后确认，或等待系统找回任务。'; return }
-      pending.value.input = input
-    }
+    // 原参数无法恢复时允许编辑，仍复用原幂等键；后台唯一约束和冲突恢复保证只创建一单。
+    if (!pending.value.input) pending.value.input = input
     const task = await videoAPI.create(c, pending.value.input, pending.value.id)
     if (current !== epoch) return
-    previewRatio.value = ratio.value; pending.value = null; localStorage.removeItem(pendingKey(c)); tasks.value.unshift(task); selectedId.value = task.id; await refresh()
+    previewRatio.value = ratio.value; acceptTask(c, task); await refresh()
   } catch (e) {
     if (current !== epoch) return
-    if (axios.isAxiosError(e) && e.response && e.response.status >= 400 && e.response.status < 500 && e.response.status !== 408 && e.response.status !== 429) { error.value = videoError(e.response.data?.error?.code); pending.value = null; localStorage.removeItem(pendingKey(c)) }
+    if (axios.isAxiosError(e) && e.response?.status === 409 && pending.value) {
+      const id = pending.value.id
+      try { const recovered = await videoAPI.recover(c, id, controller.signal); if (current === epoch && pending.value?.id === id && recovered) { acceptTask(c, recovered); return } } catch { /* 冲突意味着原请求可能已成功，查询失败时继续保留原标识。 */ }
+      if (current === epoch) error.value = '上次提交可能已创建，系统会继续查找原任务，请稍后确认。'
+    }
+    else if (axios.isAxiosError(e) && e.response && e.response.status >= 400 && e.response.status < 500 && e.response.status !== 408 && e.response.status !== 429) {
+      error.value = videoError(e.response.data?.error?.code)
+      if (pending.value) pending.value.input = undefined
+      pendingNotice.value = '本次提交未完成，可修改后确认提交。系统会先核对原任务，避免重复生成。'
+    }
     else error.value = '任务尚在确认中，系统会自动查询。请勿重复创建。'
   } finally { submitting.value = false }
 }

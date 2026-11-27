@@ -15,7 +15,9 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/credentialcipher"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 type VideoService struct {
@@ -588,6 +590,8 @@ func (s *VideoService) process(ctx context.Context, t *VideoTaskRecord) {
 		if errors.As(e, &pe) {
 			rejected = rejected || (pe.Rejected && t.UpstreamID == "")
 			code = pe.Code
+			// 后台任务没有浏览器请求上下文，显式关联任务与用户，便于追查拒绝原因。
+			logger.FromContext(ctx).Warn("视频上游请求失败", zap.String("component", "video.worker"), zap.String("video_task_id", t.PublicID), zap.Int64("user_id", t.UserID), zap.Int64("api_key_id", t.APIKeyID), zap.Int64("account_id", t.AccountID), zap.String("error_code", code), zap.Int("upstream_status_code", pe.HTTPStatus), zap.String("provider_error_code", pe.ProviderCode), zap.String("upstream_error_message", pe.ProviderMessage), zap.String("upstream_request_id", pe.RequestID), zap.Bool("rejected", pe.Rejected))
 		}
 	}
 	_ = s.Repo.Observe(ctx, t, result, code, rejected, s.now())

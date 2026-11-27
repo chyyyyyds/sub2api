@@ -102,6 +102,22 @@ export function videoError(code?: string): string {
     REFERENCE_IMAGE_REQUIRED: '当前模型需要至少一张参考图片。',
     VIDEO_CREATION_DISABLED: '视频创建暂未开放，请稍后重试。',
     VIDEO_REQUEST_TOO_LARGE: '素材总量过大，请减少文件或改用 HTTPS 链接。',
+    INVALID_VIDEO_REQUEST_BODY: '视频参数或素材上传不完整，请检查网络、减少素材后重新提交。',
+    VIDEO_UPLOAD_TIMEOUT: '素材上传超时，请检查网络、减少素材后重试。',
+    KOKO_INVALID_JSON: '上游未能解析视频参数，请重新提交或联系管理员。',
+    KOKO_MODEL_NOT_SUPPORTED: '上游暂不支持此模型，请联系管理员。',
+    KOKO_INVALID_PROMPT: '上游拒绝了提示词，请调整描述后重试。',
+    KOKO_INVALID_DURATION: '上游拒绝了视频时长，请刷新参数后重试。',
+    KOKO_INVALID_RATIO: '上游拒绝了画面比例，请刷新参数后重试。',
+    KOKO_INVALID_RESOLUTION: '上游拒绝了分辨率，请联系管理员。',
+    KOKO_INVALID_MODE: '上游拒绝了生成模式，请联系管理员。',
+    KOKO_INVALID_COUNT: '上游拒绝了生成数量，请联系管理员。',
+    KOKO_INVALID_IDEMPOTENCY_KEY: '上游拒绝了提交标识，请联系管理员。',
+    KOKO_INVALID_REFERENCE_MEDIA: '上游拒绝了参考素材，请检查图片、音频或链接后重试。',
+    KOKO_CHARGE_REJECTED: '上游未接受本次扣费，请稍后重试或联系管理员。',
+    KOKO_INSUFFICIENT_POINTS: '上游账户额度不足，请联系管理员处理。',
+    KOKO_MODEL_MAINTENANCE: '上游模型正在维护，请稍后再试。',
+    KOKO_HTTP_ERROR: '上游请求未完成，管理员可通过任务编号查看错误详情。',
   }
   return messages[code || ''] || '视频请求未完成，请检查参数或稍后重试。'
 }

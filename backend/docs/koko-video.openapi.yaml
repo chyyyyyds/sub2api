@@ -9,7 +9,7 @@
     "/v1/videos": {
       "post": {
         "summary": "创建视频任务并原子冻结费用",
-        "description": "API Key 必须属于当前用户；原任务归属固定，查询和下载不会触发新的生成收费。",
+        "description": "API Key 必须属于当前用户；原任务归属固定，查询和下载不会触发新的生成收费。提交结果未知时先按 idempotency_key 查询；未找到时仍复用原标识。重新编辑导致参数冲突时返回 409，应查询并展示原任务，禁止自动换标识再提交。",
         "security": [
           {
             "PlatformAPIKey": []
@@ -36,6 +36,18 @@
               }
             }
           },
+          "408": {
+            "description": "素材上传超时，返回 VIDEO_UPLOAD_TIMEOUT；重试应保留原提交标识",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VideoErrorResponse" } } }
+          },
+          "409": {
+            "description": "同一提交标识已有不同参数的任务；按原标识查询已有任务，不重复生成",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VideoErrorResponse" } } }
+          },
+          "413": {
+            "description": "素材请求体超限，返回 VIDEO_REQUEST_TOO_LARGE",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VideoErrorResponse" } } }
+          },
           "404": {
             "description": "任务不存在或无权访问"
           }
@@ -55,7 +67,7 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "8–100 位字母、数字、下划线或横线；重试必须保持原键和原参数。",
+            "description": "8–100 位字母、数字、下划线或横线；未知提交结果时必须保留原键。相同参数重放原任务，不同参数返回 409，应查找并展示原任务。",
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{8,100}$"

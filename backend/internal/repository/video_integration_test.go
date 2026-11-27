@@ -159,6 +159,39 @@ func TestKokoFailureRefundAndOwnership(t *testing.T) {
 	require.Contains(t, string(audit), "RELEASED")
 	require.Contains(t, string(audit), "APPLIED")
 }
+
+// 模拟旧上传晚到与重新编辑同时提交：同一标识即使参数不同，也只能创建及冻结一单。
+func TestKokoConcurrentEditedSubmissionOnlyCreatesOne(t *testing.T) {
+	f := newKokoFixture(t)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, hash := range []string{strings.Repeat("b", 64), strings.Repeat("c", 64)} {
+		record := f.record
+		record.PublicID = "vtsk_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		record.RequestHash = hash
+		go func() { <-start; _, err := f.repo.Create(context.Background(), &record); results <- err }()
+	}
+	close(start)
+	successes, conflicts := 0, 0
+	for i := 0; i < 2; i++ {
+		err := <-results
+		if err == nil {
+			successes++
+		} else {
+			require.EqualError(t, err, "VIDEO_IDEMPOTENCY_CONFLICT")
+			conflicts++
+		}
+	}
+	require.Equal(t, 1, successes)
+	require.Equal(t, 1, conflicts)
+	var count int
+	var balance, frozen string
+	require.NoError(t, integrationDB.QueryRow(`SELECT count(*) FROM video_tasks WHERE user_id=$1`, f.user).Scan(&count))
+	require.Equal(t, 1, count)
+	require.NoError(t, integrationDB.QueryRow(`SELECT balance::text,frozen_balance::text FROM users WHERE id=$1`, f.user).Scan(&balance, &frozen))
+	require.Equal(t, "92.00000000", balance)
+	require.Equal(t, "8.00000000", frozen)
+}
 func TestKokoLeaseFenceAndUnknown(t *testing.T) {
 	f := newKokoFixture(t)
 	f.create(t)

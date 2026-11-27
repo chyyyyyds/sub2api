@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 type VideoHandler struct{ Service *service.VideoService }
@@ -114,6 +117,21 @@ func videoHTTPError(c *gin.Context, e error) {
 	}
 	c.JSON(status, VideoErrorResponse{Error: VideoErrorDetail{Code: code, Message: "视频请求暂不可用，请检查权限、能力配置或任务状态"}})
 }
+
+// WriteVideoBodyError 区分素材超限、上传超时与无效 JSON，不记录请求正文或素材。
+func WriteVideoBodyError(c *gin.Context, err error) {
+	status, code := http.StatusBadRequest, "INVALID_VIDEO_REQUEST_BODY"
+	message := "视频参数或素材上传不完整，请检查网络后重新提交"
+	var tooLarge *http.MaxBytesError
+	var networkError net.Error
+	if errors.As(err, &tooLarge) {
+		status, code, message = http.StatusRequestEntityTooLarge, "VIDEO_REQUEST_TOO_LARGE", "素材总量过大，请减少文件或使用素材链接"
+	} else if errors.As(err, &networkError) && networkError.Timeout() {
+		status, code, message = http.StatusRequestTimeout, "VIDEO_UPLOAD_TIMEOUT", "素材上传超时，请检查网络或减少素材后重试"
+	}
+	logger.FromContext(c.Request.Context()).Warn("视频请求正文读取失败", zap.String("error_code", code), zap.String("body_error_kind", requestBodyReadErrorKind(err)), zap.Int64("content_length", c.Request.ContentLength), zap.Bool("request_canceled", c.Request.Context().Err() != nil))
+	c.AbortWithStatusJSON(status, VideoErrorResponse{Error: VideoErrorDetail{Code: code, Message: message}})
+}
 func videoKey(c *gin.Context) *service.APIKey {
 	key, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || key == nil || key.GroupID == nil {
@@ -184,13 +202,16 @@ func (h *VideoHandler) Create(c *gin.Context) {
 	var req service.VideoCreateRequest
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil {
-		c.AbortWithStatus(400)
+	if err := decoder.Decode(&req); err != nil {
+		WriteVideoBodyError(c, err)
 		return
 	}
 	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		c.AbortWithStatus(400)
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			err = errors.New("请求正文包含多余内容")
+		}
+		WriteVideoBodyError(c, err)
 		return
 	}
 	task, e := h.Service.Create(c.Request.Context(), key, req, c.GetHeader("Idempotency-Key"))

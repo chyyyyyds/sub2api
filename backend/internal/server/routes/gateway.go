@@ -96,13 +96,18 @@ func RegisterGatewayRoutes(
 		}
 	}
 	videoGenerationHandler := func(c *gin.Context) {
+		// 独立视频平台直接进入规范处理器，避免重复读取大素材，并统一报告上传错误。
+		if h.Video != nil && getGroupPlatform(c) == service.PlatformVideo {
+			h.Video.Create(c)
+			return
+		}
 		// 只分发明确关联的 KOKO 模型，不影响 Grok 的原生别名接口。
 		if h.Video != nil && (c.Request.URL.Path == "/v1/videos" || c.Request.URL.Path == "/videos") {
 			key, ok := middleware.GetAPIKeyFromContext(c)
 			if ok && key != nil && key.GroupID != nil {
 				body, err := io.ReadAll(c.Request.Body)
 				if err != nil {
-					c.AbortWithStatus(400)
+					handler.WriteVideoBodyError(c, err)
 					return
 				}
 				c.Request.Body = io.NopCloser(bytes.NewReader(body))

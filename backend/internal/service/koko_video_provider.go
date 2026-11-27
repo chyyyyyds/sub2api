@@ -139,9 +139,18 @@ type KokoTaskResult struct {
 
 // KokoProviderError 明确区分确定拒绝与可能已经受理。
 type KokoProviderError struct {
-	Code       string
-	Rejected   bool
+	// Code 允许保存并向用户展示的受控错误码。
+	Code string
+	// Rejected 上游是否明确表示未受理。
+	Rejected bool
+	// HTTPStatus 上游响应状态。
 	HTTPStatus int
+	// ProviderCode 上游业务码，仅供内部诊断。
+	ProviderCode string
+	// ProviderMessage 已脱敏且限长的上游错误说明，仅供内部日志。
+	ProviderMessage string
+	// RequestID 上游关联编号，不含凭据。
+	RequestID string
 }
 
 func (e *KokoProviderError) Error() string { return e.Code }
@@ -160,6 +169,8 @@ func NewKokoVideoProvider() *KokoVideoProvider {
 
 var videoSegment = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 var VideoIdempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,100}$`)
+var kokoProviderCodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+var kokoRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func (p *KokoVideoProvider) request(ctx context.Context, a *Account, method, path string, body any, key string, result any) error {
 	// 高峰提交可能超过一百秒；只有收费提交放宽到十分钟，查询仍限制一分钟。
@@ -214,13 +225,38 @@ func (p *KokoVideoProvider) request(ctx context.Context, a *Account, method, pat
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		var failure struct {
 			Error struct {
-				Code string `json:"code"`
+				Code    string `json:"code"`
+				Message string `json:"message"`
 			} `json:"error"`
 		}
 		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&failure)
 		// 只有合同明确声明未受理的业务码允许解冻，网关错误与鉴权错误均留待核对。
 		rejected := slices.Contains([]string{"INVALID_JSON", "MODEL_NOT_SUPPORTED", "INVALID_PROMPT", "INVALID_DURATION", "INVALID_RATIO", "INVALID_RESOLUTION", "INVALID_MODE", "INVALID_COUNT", "INVALID_IDEMPOTENCY_KEY", "INVALID_REFERENCE_MEDIA", "CHARGE_REJECTED", "INSUFFICIENT_POINTS", "MODEL_MAINTENANCE"}, failure.Error.Code)
-		return &KokoProviderError{Code: "KOKO_HTTP_ERROR", Rejected: rejected, HTTPStatus: res.StatusCode}
+		code := "KOKO_HTTP_ERROR"
+		if rejected {
+			code = "KOKO_" + failure.Error.Code
+		}
+		// 业务码与说明保留供诊断，原响应、素材、链接和密钥不能直接进入日志。
+		message := failure.Error.Message
+		if len(message) > 4096 {
+			message = message[:4096]
+		}
+		if apiKey := a.GetCredential("api_key"); apiKey != "" {
+			message = strings.ReplaceAll(message, apiKey, "[已脱敏]")
+		}
+		message = redactContentModerationSecrets(message)
+		if len([]rune(message)) > 512 {
+			message = string([]rune(message)[:512])
+		}
+		providerCode := failure.Error.Code
+		if !kokoProviderCodePattern.MatchString(providerCode) {
+			providerCode = "UNKNOWN"
+		}
+		requestID := res.Header.Get("X-Request-ID")
+		if !kokoRequestIDPattern.MatchString(requestID) {
+			requestID = ""
+		}
+		return &KokoProviderError{Code: code, Rejected: rejected, HTTPStatus: res.StatusCode, ProviderCode: providerCode, ProviderMessage: message, RequestID: requestID}
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(result); err != nil {
 		return &KokoProviderError{Code: "KOKO_RESPONSE_UNKNOWN"}
