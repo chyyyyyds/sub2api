@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: DeepSeek 本地附件解析
+  version: 6.6.6
+paths:
+  /v1/responses:
+    post:
+      summary: 生成回复并在本机提取 DeepSeek 原文件附件正文
+      description: 第一阶段支持文字版 PDF、DOC、DOCX；解析完成后保持原 Responses 返回协议。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              properties:
+                model:
+                  type: string
+                  description: 分组允许使用的 DeepSeek 模型名称。
+                  example: deepseek-v4.1-flash
+                stream:
+                  type: boolean
+                  description: 是否以 SSE 方式返回；附件解析错误始终先返回 JSON 错误。
+                  default: false
+                input:
+                  type: array
+                  description: 对话消息列表；原文件必须放在 user 消息的 content 中。
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      type:
+                        type: string
+                        description: 消息类型，省略时根据 role 识别。
+                        enum: [message]
+                      role:
+                        type: string
+                        description: 消息角色；只有 user 消息允许本地附件解析。
+                      content:
+                        type: array
+                        description: 原提示词、图片与附件组成的内容列表。
+                        items:
+                          oneOf:
+                            - $ref: '#/components/schemas/InputText'
+                            - $ref: '#/components/schemas/InputFile'
+      responses:
+        '200':
+          description: 与现有 Responses API 一致的生成结果或 SSE 事件，不新增解析专属成功字段。
+        '400':
+          $ref: '#/components/responses/DocumentError'
+        '408':
+          $ref: '#/components/responses/DocumentError'
+        '413':
+          $ref: '#/components/responses/DocumentError'
+        '429':
+          description: 两个解析槽位均繁忙；立即拒绝本次文档解析，不影响普通请求。
+          headers:
+            Retry-After:
+              description: 建议客户端等待的秒数。
+              schema:
+                type: integer
+                example: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/DocumentError'
+components:
+  schemas:
+    InputText:
+      type: object
+      required: [type, text]
+      properties:
+        type:
+          type: string
+          enum: [input_text]
+          description: 文本内容块类型。
+        text:
+          type: string
+          description: 客户原始提示词或对话正文。
+    InputFile:
+      type: object
+      required: [type, filename, file_data]
+      properties:
+        type:
+          type: string
+          enum: [input_file]
+          description: 原文件内容块类型。
+        filename:
+          type: string
+          description: 含 PDF、DOC 或 DOCX 扩展名的文件名；不作为磁盘路径使用。
+          example: 教学设计.docx
+        file_data:
+          type: string
+          description: 完整文件的标准 Base64，或以 data:MIME;base64, 开头的 data URI；解码后最多 16 MiB。
+        file_id:
+          type: string
+          description: 原生已上传文件引用保持原样，不参与本地解析；与非空 file_data 同时提供时返回 ambiguous_document_source。
+        file_url:
+          type: string
+          description: 原生 URL 引用保持原样，本地解析不下载文件；与非空 file_data 同时提供时返回 ambiguous_document_source。
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          description: 在调用上游前返回的附件解析错误。
+          required: [type, code, message, param]
+          properties:
+            type:
+              type: string
+              description: 客户输入错误为 invalid_request_error，工具或服务器不可用为 api_error。
+            code:
+              type: string
+              description: 稳定的机器可读错误代码，例如 document_has_no_text、document_parse_failed、document_limit_exceeded、document_parser_busy。
+            message:
+              type: string
+              description: 中文错误说明；不包含文档正文、临时路径或命令原始输出。
+            param:
+              type: string
+              description: 错误所在的请求字段。
+              example: input
+  responses:
+    DocumentError:
+      description: 文档解析错误；不调用模型、不进入账号池重试。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'

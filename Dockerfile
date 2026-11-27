@@ -122,9 +122,14 @@ LABEL description="Sub2API - AI API Gateway Platform"
 LABEL org.opencontainers.image.source="https://github.com/Wei-Shaw/sub2api"
 
 # Install runtime dependencies
+# 本地文档解析：Poppler 提取 PDF 文字，antiword 读取老版 DOC；DOCX 由后端直接解析。
 RUN apk add --no-cache \
     ca-certificates \
     tzdata \
+    poppler-utils \
+    poppler-data \
+    antiword \
+    util-linux-misc \
     su-exec \
     libpq \
     zstd-libs \
