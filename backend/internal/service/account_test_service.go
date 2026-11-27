@@ -568,6 +568,12 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 
 	// Send test_start event
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
+	// 账号自检也应用同一份正文配置，避免配置后实际转发与测试按钮行为不一致。
+	overridePlan, err := prepareAccountBodyOverrideProbe(ctx, account, payloadBytes)
+	if err != nil {
+		return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid request body override: %s", err.Error()))
+	}
+	payloadBytes = overridePlan.Body
 
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
@@ -594,8 +600,8 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		setAnthropicAPIKeyAuthHeader(req.Header, account, authToken, account.GetBaseURL())
 	}
 
-	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	// 账号级覆写与动态会话同步使用相同的出站处理顺序。
+	overridePlan.applyHeaders(account, req.Header)
 
 	// Get proxy URL
 	proxyURL := ""

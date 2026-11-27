@@ -985,6 +985,29 @@ describe('CreateAccountModal gemini explicit cache upstream switch', () => {
   })
 })
 
+describe('CreateAccountModal 正文覆写', () => {
+  it('保存 Anthropic 账号时提交正文配置', async () => {
+    createAccountMock.mockReset().mockResolvedValue({ id: 42, platform: 'anthropic', type: 'apikey' })
+    probeUpstreamBillingMock.mockReset().mockResolvedValue({})
+    syncUpstreamModelsMock.mockReset().mockResolvedValue({ models: [], metadata: {} })
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'admin.accounts.claudeConsole')
+    const editor = wrapper.get('[data-testid="body-override-editor"]')
+    await editor.get('input[type="checkbox"]').setValue(true)
+    await editor.get('textarea').setValue('{"system":"额外说明","metadata":{"tag":"account"}}')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('正文覆写账号')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-only-key')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+      body_override_enabled: true,
+      body_overrides: { system: '额外说明', metadata: { tag: 'account' } }
+    })
+    wrapper.unmount()
+  })
+})
+
 describe('CreateAccountModal Vertex API key auth', () => {
   beforeEach(() => {
     authIsSimpleMode.value = true

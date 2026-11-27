@@ -329,6 +329,25 @@ function mountModal(account = buildAccount(), renderGroupSelector = false) {
   })
 }
 
+describe('EditAccountModal 正文覆写', () => {
+  it('加载已有配置并可显式关闭，清除旧覆写对象', async () => {
+    const account = buildAccount()
+    account.platform = 'anthropic'
+    account.credentials.body_override_enabled = true
+    account.credentials.body_overrides = { system: '已有说明' }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    const editor = wrapper.get('[data-testid="body-override-editor"]')
+    expect(JSON.parse((editor.get('textarea').element as HTMLTextAreaElement).value)).toEqual({ system: '已有说明' })
+    await editor.get('input[type="checkbox"]').setValue(false)
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).toMatchObject({ body_override_enabled: false, body_overrides: {} })
+    wrapper.unmount()
+  })
+})
+
 describe('EditAccountModal', () => {
   beforeEach(() => {
     authIsSimpleMode.value = true

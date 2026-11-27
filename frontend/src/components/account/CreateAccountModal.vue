@@ -2034,6 +2034,12 @@
 
       </div>
 
+      <BodyOverrideEditor
+        v-if="form.platform === 'anthropic' && accountCategory === 'apikey'"
+        v-model:enabled="bodyOverrideEnabled"
+        v-model:value="bodyOverrideJSON"
+      />
+
       <!-- Bedrock credentials (only for Anthropic Bedrock type) -->
       <div v-if="form.platform === 'anthropic' && accountCategory === 'bedrock'" class="space-y-4">
         <!-- Auth Mode Radio -->
@@ -4169,6 +4175,8 @@ import GrokBaseUrlPresets from '@/components/account/GrokBaseUrlPresets.vue'
 import CnBaseUrlPresets from '@/components/account/CnBaseUrlPresets.vue'
 import { applyExplicitCacheUpstreamCredentials, isOfficialGeminiBaseUrl } from '@/utils/geminiExplicitCache'
 import OpenCodeGoProtocolRulesEditor from '@/components/account/OpenCodeGoProtocolRulesEditor.vue'
+import BodyOverrideEditor from '@/components/account/BodyOverrideEditor.vue'
+import { applyBodyOverride, isBodyOverrideCapable } from '@/components/account/bodyOverride'
 import HeaderOverrideEditor from '@/components/account/HeaderOverrideEditor.vue'
 import { allSelectedGroupsEnableLongContextPricing } from '@/components/account/longContextBilling'
 import {
@@ -4667,6 +4675,8 @@ function parsePoolModeRetryStatusCodes(input: string): number[] {
 const customErrorCodesEnabled = ref(false)
 const selectedErrorCodes = ref<number[]>([])
 const customErrorCodeInput = ref<number | null>(null)
+const bodyOverrideEnabled = ref(false)
+const bodyOverrideJSON = ref('{}')
 const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
 
@@ -5237,6 +5247,8 @@ watch(
     // 请求头覆写为平台相关配置（常用头集合不同），切换平台时清空，
     // 避免上一平台的配置行被提交到新平台账号
     headerOverrideEnabled.value = false
+    bodyOverrideEnabled.value = false
+    bodyOverrideJSON.value = '{}'
     headerOverrideRows.value = []
     openAIImagesUrlToB64JsonEnabled.value = false
     grokOAuthCustomBaseUrlEnabled.value = false
@@ -5673,6 +5685,8 @@ const resetForm = () => {
   selectedErrorCodes.value = []
   customErrorCodeInput.value = null
   headerOverrideEnabled.value = false
+  bodyOverrideEnabled.value = false
+  bodyOverrideJSON.value = '{}'
   headerOverrideRows.value = []
   openAIImagesUrlToB64JsonEnabled.value = false
   grokOAuthCustomBaseUrlEnabled.value = false
@@ -6220,6 +6234,11 @@ const handleSubmit = async () => {
       }
     }
     applyHeaderOverride(credentials, headerOverrideEnabled.value, headerOverrideRows.value, 'create')
+  }
+
+  if (isBodyOverrideCapable(form.platform, 'apikey')) {
+    try { applyBodyOverride(credentials, bodyOverrideEnabled.value, bodyOverrideJSON.value) }
+    catch { appStore.showError(t('admin.accounts.bodyOverride.invalid')); return }
   }
 
   applyInterceptWarmup(credentials, interceptWarmupRequests.value, 'create')
