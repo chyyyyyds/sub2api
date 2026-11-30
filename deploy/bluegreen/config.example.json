@@ -1,0 +1,20 @@
+{
+  "source_hash": "填写本地冻结包的64位source_hash",
+  "image": "填写build-plan.json中的image",
+  "release_id": "填写build-plan.json中的release_id",
+  "compose_path": "/home/ubuntu/sub2api-b2b/compose.yaml",
+  "project": "sub2api-b2b",
+  "service": "b2b-app",
+  "initial_container": "sub2api-b2b-app",
+  "postgres_container": "sub2api-b2b-postgres",
+  "nginx_container": "chyyds-nginx",
+  "nginx_config_paths": [
+    "/opt/chyyds/gateway/conf.d/token-b2b.conf",
+    "/opt/chyyds/gateway/conf.d/api-token-direct.conf"
+  ],
+  "slot_ports": [18084, 18085],
+  "state_dir": "/home/ubuntu/sub2api-b2b/.bluegreen",
+  "smoke_request_path": "/home/ubuntu/sub2api-b2b/.bluegreen/smoke.private.json",
+  "startup_timeout_seconds": 180,
+  "drain_timeout_seconds": 3600
+}

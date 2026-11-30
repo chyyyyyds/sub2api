@@ -36,6 +36,12 @@ server:
   # Keep-alive idle timeout in seconds.
   # Keep-Alive 空闲连接超时（秒）。
   idle_timeout: 120
+  # 优雅退出最多等待 1 小时；Docker stop_grace_period 应至少为 3630s。
+  shutdown_timeout: 3600
+  # 发布控制接口仅监听容器内 127.0.0.1:19090，不对公网暴露。
+  deployment_control_enabled: false
+  # 蓝绿候选设为 true；旧实例退役后由本机 promote 命令持久化转正。
+  deployment_standby: false
   # Trusted proxies used when security.trust_forwarded_ip_for_api_key_acl is false.
   # List only the exact proxy addresses that connect directly to Sub2API.
   # Set [] explicitly to disable forwarded-IP trust in high-security mode.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/deployment"
 	"log/slog"
 	"strings"
 	"sync"
@@ -119,6 +120,10 @@ func (s *OpenAICodexVersionSyncService) syncedWithinInterval() bool {
 }
 
 func (s *OpenAICodexVersionSyncService) runOnce() {
+	// 蓝绿候选仍可转发请求，主动后台任务由旧实例继续承担。
+	if !deployment.BackgroundEnabled() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), openAICodexVersionSyncTimeout)
 	defer cancel()
 

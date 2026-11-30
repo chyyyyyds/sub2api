@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/deployment"
 	"net/http"
 	"slices"
 	"strings"
@@ -498,6 +499,9 @@ func (s *VideoService) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if !deployment.BackgroundEnabled() {
+				continue
+			}
 			// 单次 HTTP 生命周期短于租约；生成总耗时不设一小时超时。
 			for i := 0; i < 20; i++ {
 				if ctx.Err() != nil {
