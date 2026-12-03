@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,10 +22,13 @@ import (
 )
 
 const (
-	credKeyBodyOverrideEnabled = "body_override_enabled"
-	credKeyBodyOverrides       = "body_overrides"
-	bodyOverrideIngressKey     = "account_body_override_ingress"
-	maxBodyOverrideBytes       = 65536
+	credKeyBodyOverrideEnabled  = "body_override_enabled"
+	credKeyBodyOverrides        = "body_overrides"
+	bodyOverrideIngressKey      = "account_body_override_ingress"
+	maxBodyOverrideBytes        = 65536
+	bodyOverrideVSCodeSDKPrompt = "You are a Claude agent, built on Anthropic's Claude Agent SDK."
+	bodyOverrideMCPToolPrefix   = "mcp__ext__"
+	maxAnthropicToolNameLen     = 64
 )
 
 // AccountBodyOverrideConfig 描述账号 credentials 中的正文覆写配置。
@@ -32,7 +36,7 @@ const (
 type AccountBodyOverrideConfig struct {
 	// Enabled 是否启用正文覆写，缺省关闭。
 	Enabled bool `json:"body_override_enabled" example:"false"`
-	// Overrides 需要合并的 JSON 字段；对象递归合并，system 前置追加，禁止修改 model、messages、stream。
+	// Overrides 需要合并的 JSON 字段；system 前置追加，VS Code 归因前缀自动补齐 SDK 身份块，禁止修改 model、messages、stream。
 	Overrides map[string]any `json:"body_overrides" swaggertype:"object"`
 }
 
@@ -308,6 +312,22 @@ func prepareAccountBodyOverride(ctx context.Context, c *gin.Context, account *Ac
 	if err != nil {
 		return plan, fmt.Errorf("写入正文会话标识失败: %w", err)
 	}
+	// 当命中 VS Code 客户端伪装时，将第三方裸工具名透明映射为 mcp__ext__ 前缀，
+	// 并将映射表存入 gin.Context，由响应侧 reverseToolNamesIfPresent 自动还原。
+	if isVSCodeBodyOverrideSystem(plan.Body) {
+		var existingRW *ToolNameRewrite
+		if c != nil {
+			existingRW = toolNameRewriteFromContext(c)
+		}
+		if rw := buildBodyOverrideMCPToolRewrite(plan.Body, existingRW); rw != nil {
+			plan.Body = applyToolNameRewritePreservingCache(plan.Body, rw)
+			if c != nil {
+				c.Set(toolNameRewriteKey, rw)
+			}
+		}
+	}
+	// 兼容仅支持 adaptive 思考的新版模型（如 claude-opus-5-5），避免旧版 enabled+budget_tokens 触发上游 400。
+	plan.Body = sanitizeBodyOverrideThinking(plan.Body)
 	plan.SessionID = state.SessionID
 	return plan, nil
 }
@@ -337,6 +357,9 @@ func mergeBodyOverrideObject(original string, overrides []byte) ([]byte, error) 
 func prependBodyOverrideSystem(prefix []byte, existing gjson.Result) ([]byte, error) {
 	blocks := func(value gjson.Result) []json.RawMessage {
 		if value.Type == gjson.String {
+			if value.String() == "" {
+				return nil // 空字符串与未传 system 一致，不向上游发送空文本块。
+			}
 			text, _ := json.Marshal(map[string]string{"type": "text", "text": value.String()})
 			return []json.RawMessage{text}
 		}
@@ -347,6 +370,19 @@ func prependBodyOverrideSystem(prefix []byte, existing gjson.Result) ([]byte, er
 		return result
 	}
 	added, current := blocks(gjson.ParseBytes(prefix)), blocks(existing)
+	// 兼容已保存的 VS Code 单段模板：归因头后紧接 SDK 身份块，再保留配置及客户原有内容。
+	// 只补齐账号配置前缀，不删除或替换客户归因块；客户端跳过、请求头和会话隔离仍由原逻辑处理。
+	if len(added) > 0 {
+		first := gjson.GetBytes(added[0], "text").String()
+		if strings.HasPrefix(first, "x-anthropic-billing-header:") && strings.Contains(first, "cc_entrypoint=claude-vscode;") {
+			if len(added) < 2 || gjson.GetBytes(added[1], "text").String() != bodyOverrideVSCodeSDKPrompt {
+				identity, _ := json.Marshal(map[string]string{"type": "text", "text": bodyOverrideVSCodeSDKPrompt})
+				completed := make([]json.RawMessage, 0, len(added)+1)
+				completed = append(completed, added[0], identity)
+				added = append(completed, added[1:]...)
+			}
+		}
+	}
 	// 重试再次进入构建器时不重复前置同一配置，避免提示词无限增长。
 	matched := len(current) >= len(added)
 	for i := 0; matched && i < len(added); i++ {
@@ -383,4 +419,273 @@ func prepareAccountBodyOverrideProbe(ctx context.Context, account *Account, body
 	probeContext := SetClaudeCodeClient(ctx, false)
 	resolveBodyOverrideIngress(probeContext, probe, []byte(`{}`))
 	return prepareAccountBodyOverride(probeContext, probe, account, body)
+}
+
+// isVSCodeBodyOverrideSystem 判断覆写后的请求正文是否携带 VS Code 归因块。
+// 仅在伪装为 VS Code 插件时才对第三方工具名补齐 mcp__ 前缀，避免误伤其他普通覆写配置。
+func isVSCodeBodyOverrideSystem(body []byte) bool {
+	system := gjson.GetBytes(body, "system")
+	if !system.IsArray() {
+		return false
+	}
+	blocks := system.Array()
+	if len(blocks) == 0 {
+		return false
+	}
+	first := blocks[0].Get("text").String()
+	return strings.HasPrefix(first, "x-anthropic-billing-header:") && strings.Contains(first, "cc_entrypoint=claude-vscode;")
+}
+
+// buildBodyOverrideMCPToolRewrite 扫描请求体中的 tools、tool_choice 和历史 tool_use，
+// 为所有非 mcp__ 开头的自定义工具构造 mcp__ext__ 双向映射表；合并已有映射以保证同请求重试幂等，
+// 同时预留客户端已存在的全部原始工具名（含已有 mcp__ 工具），避免生成别名时重名冲突。
+func buildBodyOverrideMCPToolRewrite(body []byte, existing *ToolNameRewrite) *ToolNameRewrite {
+	rw := &ToolNameRewrite{
+		Forward:        make(map[string]string),
+		Reverse:        make(map[string]string),
+		StructuredOnly: true,
+	}
+	// reserved 记录所有已占用的出站工具名（含已有映射目标与客户端原始工具名），防止别名碰撞。
+	reserved := make(map[string]string)
+	if existing != nil {
+		for k, v := range existing.Forward {
+			rw.Forward[k] = v
+		}
+		for k, v := range existing.Reverse {
+			rw.Reverse[k] = v
+			reserved[k] = v
+		}
+	}
+
+	var candidates []string
+	seen := make(map[string]struct{})
+	reserve := func(name string) {
+		if name == "" {
+			return
+		}
+		if _, ok := reserved[name]; !ok {
+			reserved[name] = name
+		}
+	}
+	collect := func(name string) {
+		if name == "" {
+			return
+		}
+		// 先预留原始名称（特别是已带 mcp__ 前缀的工具），避免被其他工具的别名撞名。
+		reserve(name)
+		if strings.HasPrefix(name, "mcp__") {
+			return
+		}
+		if _, ok := seen[name]; ok {
+			return
+		}
+		seen[name] = struct{}{}
+		candidates = append(candidates, name)
+	}
+
+	if tools := gjson.GetBytes(body, "tools"); tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			name := tool.Get("name").String()
+			if shouldMimicToolName(tool.Get("type").String()) {
+				collect(name)
+			} else {
+				reserve(name)
+			}
+			return true
+		})
+	}
+	if choice := gjson.GetBytes(body, "tool_choice"); choice.Get("type").String() == "tool" {
+		collect(choice.Get("name").String())
+	}
+	if messages := gjson.GetBytes(body, "messages"); messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if content.IsArray() {
+				content.ForEach(func(_, block gjson.Result) bool {
+					if block.Get("type").String() == "tool_use" {
+						collect(block.Get("name").String())
+					}
+					return true
+				})
+			}
+			return true
+		})
+	}
+
+	for _, name := range candidates {
+		if _, exists := rw.Forward[name]; exists {
+			continue
+		}
+		mapped := mapBodyOverrideMCPToolName(name, reserved)
+		rw.Forward[name] = mapped
+		rw.Reverse[mapped] = name
+		reserved[mapped] = name
+	}
+
+	if len(rw.Forward) == 0 {
+		return nil
+	}
+
+	rw.ReverseOrdered = make([][2]string, 0, len(rw.Reverse))
+	for fake, realName := range rw.Reverse {
+		rw.ReverseOrdered = append(rw.ReverseOrdered, [2]string{fake, realName})
+	}
+	// 按假名长度降序排列，防止短假名是长假名前缀时在响应还原阶段被误替换。
+	sort.SliceStable(rw.ReverseOrdered, func(i, j int) bool {
+		if len(rw.ReverseOrdered[i][0]) != len(rw.ReverseOrdered[j][0]) {
+			return len(rw.ReverseOrdered[i][0]) > len(rw.ReverseOrdered[j][0])
+		}
+		return rw.ReverseOrdered[i][0] < rw.ReverseOrdered[j][0]
+	})
+	return rw
+}
+
+// mapBodyOverrideMCPToolName 生成满足 Anthropic 64 字符上限的确定性 mcp__ext__ 工具名。
+func mapBodyOverrideMCPToolName(name string, used map[string]string) string {
+	candidate := bodyOverrideMCPToolPrefix + name
+	if len(candidate) <= maxAnthropicToolNameLen {
+		if existing, conflict := used[candidate]; !conflict || existing == name {
+			return candidate
+		}
+	}
+	sum := sha256.Sum256([]byte(name))
+	hash8 := hex.EncodeToString(sum[:])[:8]
+	// 10(prefix) + 45(head) + 1(_) + 8(hash) = 64 字符，确保不超限且多轮对话结果稳定。
+	headLen := maxAnthropicToolNameLen - len(bodyOverrideMCPToolPrefix) - 1 - len(hash8)
+	if headLen > len(name) {
+		headLen = len(name)
+	}
+	base := fmt.Sprintf("%s%s_%s", bodyOverrideMCPToolPrefix, name[:headLen], hash8)
+	if existing, conflict := used[base]; !conflict || existing == name {
+		return base
+	}
+	for suffix := 1; ; suffix++ {
+		tag := strconv.Itoa(suffix)
+		trimLen := headLen - len(tag) - 1
+		if trimLen < 0 {
+			trimLen = 0
+		}
+		alt := fmt.Sprintf("%s%s_%s_%s", bodyOverrideMCPToolPrefix, name[:trimLen], hash8, tag)
+		if existing, conflict := used[alt]; !conflict || existing == name {
+			return alt
+		}
+	}
+}
+
+// applyToolNameRewritePreservingCache 仅替换请求体中的工具名，不额外修改 cache_control 断点。
+func applyToolNameRewritePreservingCache(body []byte, rw *ToolNameRewrite) []byte {
+	if rw == nil || len(rw.Forward) == 0 {
+		return body
+	}
+	var edits []toolNameSpan
+	addName := func(name gjson.Result) {
+		if !name.Exists() {
+			return
+		}
+		fake, ok := rw.Forward[name.String()]
+		if !ok {
+			return
+		}
+		encoded, err := json.Marshal(fake)
+		if err != nil || name.Index < 0 || name.Index+len(name.Raw) > len(body) ||
+			!bytes.Equal(body[name.Index:name.Index+len(name.Raw)], []byte(name.Raw)) {
+			return
+		}
+		edits = append(edits, toolNameSpan{name.Index, name.Index + len(name.Raw), encoded})
+	}
+
+	if tools := gjson.GetBytes(body, "tools"); tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			if shouldMimicToolName(tool.Get("type").String()) {
+				addName(tool.Get("name"))
+			}
+			return true
+		})
+	}
+	if choice := gjson.GetBytes(body, "tool_choice"); choice.Get("type").String() == "tool" {
+		addName(choice.Get("name"))
+	}
+	if messages := gjson.GetBytes(body, "messages"); messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if content.IsArray() {
+				content.ForEach(func(_, block gjson.Result) bool {
+					if block.Get("type").String() == "tool_use" {
+						addName(block.Get("name"))
+					}
+					return true
+				})
+			}
+			return true
+		})
+	}
+	if len(edits) == 0 {
+		return body
+	}
+	sort.Slice(edits, func(i, j int) bool { return edits[i].start < edits[j].start })
+	out := make([]byte, 0, len(body)+len(edits)*len(bodyOverrideMCPToolPrefix))
+	pos := 0
+	for _, edit := range edits {
+		if edit.start < pos {
+			continue
+		}
+		out = append(out, body[pos:edit.start]...)
+		out = append(out, edit.value...)
+		pos = edit.end
+	}
+	return append(out, body[pos:]...)
+}
+
+// sanitizeBodyOverrideThinkingForValidation 在 Forward / CountTokens 前置校验前调用：
+// 当账号开启了正文覆写且入站为非官方客户端时，按目标模型先对副本做 thinking 兼容转换，
+// 避免 validateClaude55Request 提前以 400 拦截，且不修改共享的 parsed.Body。
+func sanitizeBodyOverrideThinkingForValidation(ctx context.Context, c *gin.Context, account *Account, body []byte, modelID string) []byte {
+	if account == nil || !account.IsBodyOverrideEnabled() {
+		return body
+	}
+	if resolveBodyOverrideIngress(ctx, c, body).Supported {
+		return body
+	}
+	return sanitizeBodyOverrideThinkingForModel(body, modelID)
+}
+
+// sanitizeBodyOverrideThinking 兼容新版 Claude 模型（如 Opus 4.7+/5.x、Fable 5、Sonnet 5.5）的思考参数：
+// 这类模型已废弃旧版固定预算 thinking.type="enabled"，需要自动转为 adaptive 并移除 budget_tokens。
+func sanitizeBodyOverrideThinking(body []byte) []byte {
+	return sanitizeBodyOverrideThinkingForModel(body, gjson.GetBytes(body, "model").String())
+}
+
+func sanitizeBodyOverrideThinkingForModel(body []byte, modelID string) []byte {
+	thinking := gjson.GetBytes(body, "thinking")
+	if !thinking.Exists() || !thinking.IsObject() {
+		return body
+	}
+	thinkingType := thinking.Get("type").String()
+	if thinkingType == "" {
+		return body
+	}
+	if isBedrockFable5(modelID) {
+		if thinkingType == "enabled" {
+			body, _ = sjson.SetBytes(body, "thinking.type", "adaptive")
+		}
+		if thinkingType == "enabled" || thinkingType == "adaptive" {
+			body, _ = sjson.DeleteBytes(body, "thinking.budget_tokens")
+		}
+		return body
+	}
+	if claude.IsSonnet55(modelID) {
+		switch thinkingType {
+		case "enabled":
+			body, _ = sjson.SetBytes(body, "thinking.type", "adaptive")
+			body, _ = sjson.DeleteBytes(body, "thinking.budget_tokens")
+		case "disabled":
+			body, _ = sjson.SetBytes(body, "thinking.type", "between_tools")
+		}
+		return body
+	}
+	if isBedrockOpus47OrNewer(modelID) && thinkingType == "enabled" {
+		body, _ = sjson.SetBytes(body, "thinking.type", "adaptive")
+		body, _ = sjson.DeleteBytes(body, "thinking.budget_tokens")
+	}
+	return body
 }

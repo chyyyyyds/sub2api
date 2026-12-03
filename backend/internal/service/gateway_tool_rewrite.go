@@ -49,6 +49,9 @@ type ToolNameRewrite struct {
 	Forward        map[string]string
 	Reverse        map[string]string
 	ReverseOrdered [][2]string
+	// StructuredOnly 为 true 时仅精准还原 JSON/SSE 中的工具名字段，
+	// 不对正文文本或工具入参做全文字符串替换，避免误改业务内容或文件名。
+	StructuredOnly bool
 }
 
 // buildDynamicToolMap 构造 tools 的动态假名映射。
@@ -334,6 +337,9 @@ func stripDeferredToolCacheControl(body []byte) []byte {
 //
 // rw 可为 nil；nil 时仍会做静态前缀还原。
 func restoreToolNamesInBytes(data []byte, rw *ToolNameRewrite) []byte {
+	if rw != nil && rw.StructuredOnly {
+		return restoreToolNamesStructured(data, rw)
+	}
 	if rw != nil {
 		for _, pair := range rw.ReverseOrdered {
 			fake, real := pair[0], pair[1]
@@ -347,6 +353,146 @@ func restoreToolNamesInBytes(data []byte, rw *ToolNameRewrite) []byte {
 		data = replaceAllBytes(data, replacement, prefix)
 	}
 	return data
+}
+
+// restoreToolNamesStructured 仅还原 SSE/JSON 中的工具名称字段（tool_use.name 等），
+// 保持工具入参（input）、模型正文和思考内容原样不动。
+func restoreToolNamesStructured(data []byte, rw *ToolNameRewrite) []byte {
+	if rw == nil || len(rw.Reverse) == 0 || len(data) == 0 {
+		return data
+	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return data
+	}
+	// 非流式完整 JSON 响应
+	if trimmed[0] == '{' {
+		return restoreToolNamesInJSONPayload(data, rw)
+	}
+	// 流式 SSE 单行（data: {...}）或完整 SSE 事件块（多行）
+	if !bytes.Contains(data, []byte("data:")) {
+		return data
+	}
+	lines := bytes.Split(data, []byte("\n"))
+	changed := false
+	for i, line := range lines {
+		hasCR := bytes.HasSuffix(line, []byte("\r"))
+		clean := line
+		if hasCR {
+			clean = line[:len(line)-1]
+		}
+		idx := bytes.Index(clean, []byte("data:"))
+		if idx < 0 || len(bytes.TrimSpace(clean[:idx])) != 0 {
+			continue
+		}
+		afterPrefix := clean[idx+len("data:"):]
+		wsLen := len(afterPrefix) - len(bytes.TrimLeft(afterPrefix, " \t"))
+		payload := afterPrefix[wsLen:]
+		if len(payload) == 0 || payload[0] != '{' {
+			continue
+		}
+		restored := restoreToolNamesInJSONPayload(payload, rw)
+		if bytes.Equal(restored, payload) {
+			continue
+		}
+		var rebuilt []byte
+		rebuilt = append(rebuilt, clean[:idx+len("data:")+wsLen]...)
+		rebuilt = append(rebuilt, restored...)
+		if hasCR {
+			rebuilt = append(rebuilt, '\r')
+		}
+		lines[i] = rebuilt
+		changed = true
+	}
+	if !changed {
+		return data
+	}
+	return bytes.Join(lines, []byte("\n"))
+}
+
+// restoreToolNamesInJSONPayload 精准还原单段 JSON 载荷中的工具调用名称字段。
+func restoreToolNamesInJSONPayload(payload []byte, rw *ToolNameRewrite) []byte {
+	if !gjson.ValidBytes(payload) {
+		return payload
+	}
+	// 1. Anthropic SSE content_block_start 中的 tool_use.name
+	if gjson.GetBytes(payload, "type").String() == "content_block_start" &&
+		gjson.GetBytes(payload, "content_block.type").String() == "tool_use" {
+		if orig, ok := rw.Reverse[gjson.GetBytes(payload, "content_block.name").String()]; ok {
+			if updated, err := sjson.SetBytes(payload, "content_block.name", orig); err == nil {
+				return updated
+			}
+		}
+		return payload
+	}
+	// 2. Anthropic 非流式响应 content[*].name（仅限 type == "tool_use"）
+	if content := gjson.GetBytes(payload, "content"); content.IsArray() {
+		updated := payload
+		for i, block := range content.Array() {
+			if block.Get("type").String() != "tool_use" {
+				continue
+			}
+			if orig, ok := rw.Reverse[block.Get("name").String()]; ok {
+				if next, err := sjson.SetBytes(updated, fmt.Sprintf("content.%d.name", i), orig); err == nil {
+					updated = next
+				}
+			}
+		}
+		return updated
+	}
+	// 3. 兼容 OpenAI Chat Completions 转换路径中的 tool_calls[*].function.name
+	if choices := gjson.GetBytes(payload, "choices"); choices.IsArray() {
+		updated := payload
+		for i, ch := range choices.Array() {
+			for _, branch := range []string{"message.tool_calls", "delta.tool_calls"} {
+				if tcs := ch.Get(branch); tcs.IsArray() {
+					for j, tc := range tcs.Array() {
+						if orig, ok := rw.Reverse[tc.Get("function.name").String()]; ok {
+							path := fmt.Sprintf("choices.%d.%s.%d.function.name", i, branch, j)
+							if next, err := sjson.SetBytes(updated, path, orig); err == nil {
+								updated = next
+							}
+						}
+					}
+				}
+			}
+		}
+		return updated
+	}
+	// 4. 兼容 OpenAI Responses 转换路径中的 function_call 工具名
+	eventType := gjson.GetBytes(payload, "type").String()
+	if eventType == "response.function_call_arguments.delta" || eventType == "response.function_call_arguments.done" {
+		if orig, ok := rw.Reverse[gjson.GetBytes(payload, "name").String()]; ok {
+			if updated, err := sjson.SetBytes(payload, "name", orig); err == nil {
+				return updated
+			}
+		}
+		return payload
+	}
+	if item := gjson.GetBytes(payload, "item"); item.Exists() && item.Get("type").String() == "function_call" {
+		if orig, ok := rw.Reverse[item.Get("name").String()]; ok {
+			if updated, err := sjson.SetBytes(payload, "item.name", orig); err == nil {
+				return updated
+			}
+		}
+	}
+	for _, outputPath := range []string{"output", "response.output"} {
+		if output := gjson.GetBytes(payload, outputPath); output.IsArray() {
+			updated := payload
+			for i, item := range output.Array() {
+				if item.Get("type").String() != "function_call" {
+					continue
+				}
+				if orig, ok := rw.Reverse[item.Get("name").String()]; ok {
+					if next, err := sjson.SetBytes(updated, fmt.Sprintf("%s.%d.name", outputPath, i), orig); err == nil {
+						updated = next
+					}
+				}
+			}
+			return updated
+		}
+	}
+	return payload
 }
 
 // replaceAllBytes 是 bytes.ReplaceAll 的便捷封装，避免每个调用点各自做 []byte 转换。

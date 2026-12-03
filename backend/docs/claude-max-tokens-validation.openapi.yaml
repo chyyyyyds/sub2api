@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info:
+  title: Claude 最大输出量校验说明
+  version: 6.6.6
+  description: >-
+    描述普通 Messages 请求转发前的 max_tokens 上限校验。
+    已知型号按官方上限检查，未知型号继续由上游判断。
+    错误由本站生成，采用官方常见错误措辞，不代表已经请求或验证上游实际型号。
+paths:
+  /v1/messages:
+    post:
+      summary: 创建 Claude 消息（最大输出量校验部分）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 仅列出此次上限校验涉及字段，其他字段沿用原有接口约定。
+              properties:
+                model:
+                  type: string
+                  description: 客户端模型名；渠道或账号映射后还会检查实际目标型号。
+                  example: claude-opus-5-5
+                max_tokens:
+                  type: integer
+                  description: >-
+                    最大输出 token 数；Opus 5.5、Fable 5.2 等已知 128K 型号上限为 128000，
+                    Opus/Sonnet/Haiku 4.5 上限为 64000。等于上限允许通过；超限直接返回 400，
+                    不裁剪请求值。此接口不采用 Message Batches 专用的 300K beta 上限。
+                  example: 130000
+      responses:
+        '200':
+          description: 通过本地校验后继续现有转发，成功响应结构保持原样。
+        '400':
+          description: 超过已知模型输出上限；在排队和流式输出前直接返回 JSON 错误。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, error]
+                properties:
+                  type:
+                    type: string
+                    enum: [error]
+                    description: 响应类型，固定为 error。
+                  error:
+                    type: object
+                    description: 参数校验错误详情。
+                    required: [type, message]
+                    properties:
+                      type:
+                        type: string
+                        enum: [invalid_request_error]
+                        description: 错误分类，固定为 invalid_request_error。
+                      message:
+                        type: string
+                        description: 包含请求值、允许上限和所校验模型名的英文错误消息。
+              example:
+                type: error
+                error:
+                  type: invalid_request_error
+                  message: 'max_tokens: 130000 > 128000, which is the maximum allowed number of output tokens for claude-opus-5-5'

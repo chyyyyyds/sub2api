@@ -32,7 +32,7 @@ func TestValidateClaude55Request_Haiku55(t *testing.T) {
 		{name: "top_p 0.99 passes", extra: `,"top_p":0.99`},
 		{name: "拒绝 top_p=0.995", extra: `,"top_p":0.995`, wantErr: "non-default top_p"},
 		{name: "拒绝 top_p=1", extra: `,"top_p":1`, wantErr: "non-default top_p"},
-		{name: "拒绝字符串 top_p", extra: `,"top_p":"0.99"`, wantErr: "non-default top_p"},
+		{name: "拒绝字符串 top_p", extra: `,"top_p":"0.99"`, wantErr: "top_p must be a number"},
 		{name: "top_p 0.5 rejected", extra: `,"top_p":0.5`, wantErr: "non-default top_p"},
 		{name: "top_k rejected", extra: `,"top_k":5`, wantErr: "does not support top_k"},
 		{name: "temperature and top_p together rejected", extra: `,"temperature":1,"top_p":0.99`, wantErr: "does not allow temperature and top_p together"},

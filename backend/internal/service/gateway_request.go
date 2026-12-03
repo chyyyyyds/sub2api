@@ -575,7 +575,19 @@ func isClaude55SignedThinkingModel(model string) bool {
 
 // validateClaude55Request rejects settings that the upstream cannot honor.
 // Call before OAuth mimicry can remove tool_choice or alter thinking defaults.
-func validateClaude55Request(body []byte, model string) error {
+func validateClaude55Request(body []byte, model string, apiVersions ...string) error {
+	apiVersion := ""
+	if len(apiVersions) > 0 {
+		apiVersion = apiVersions[0]
+	}
+	// 账号映射及协议转换后再次检查实际 Claude 型号，超限请求不得发送到上游。
+	if err := ValidateClaudeMaxTokensRequest(body, model); err != nil {
+		return err
+	}
+	// 共享出站边界也校验采样参数，覆盖账号模型映射与协议转换后的 Claude 请求。
+	if err := ValidateClaudeSamplingRequest(body, model, apiVersion); err != nil {
+		return err
+	}
 	if !isClaude55SignedThinkingModel(model) {
 		return nil
 	}
@@ -633,22 +645,6 @@ func validateClaude55Request(body []byte, model string) error {
 		switch gjson.GetBytes(body, "tool_choice.type").String() {
 		case "any", "tool", "function", "custom", "namespace":
 			return fmt.Errorf("%s does not support forced tool_choice; use auto or none", modelName)
-		}
-	}
-	if isSonnet55 || isHaiku55 {
-		if temperature := gjson.GetBytes(body, "temperature"); temperature.Exists() && (temperature.Type != gjson.Number || temperature.Float() != 1) {
-			return fmt.Errorf("%s does not support non-default temperature", modelName)
-		}
-		// Haiku 5.5 只接受显式 top_p=0.99；保留 Sonnet 5.5 既有的区间策略。
-		if topP := gjson.GetBytes(body, "top_p"); topP.Exists() && (topP.Type != gjson.Number ||
-			(isHaiku55 && topP.Float() != 0.99) || (isSonnet55 && (topP.Float() < 0.99 || topP.Float() > 1))) {
-			return fmt.Errorf("%s does not support non-default top_p", modelName)
-		}
-		if gjson.GetBytes(body, "top_k").Exists() {
-			return fmt.Errorf("%s does not support top_k", modelName)
-		}
-		if isHaiku55 && gjson.GetBytes(body, "temperature").Exists() && gjson.GetBytes(body, "top_p").Exists() {
-			return fmt.Errorf("%s does not allow temperature and top_p together; omit both", modelName)
 		}
 	}
 	return nil

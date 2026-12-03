@@ -31,6 +31,7 @@
 
 - 只对本账号的出站正文处理，不修改入站请求头、账号配置或用户消息。
 - 对象递归合并，普通数组和标量覆盖；system 转换为文本块后前置追加，保留原有系统说明。同一请求重试不重复追加。
+- VS Code 模拟模板以 `x-anthropic-billing-header:` 开头且包含 `cc_entrypoint=claude-vscode;` 时，出站自动在归因块之后补齐 `You are a Claude agent, built on Anthropic's Claude Agent SDK.` 文本块。已配置这两个连续块时原样保留；已有单段账号配置无需迁移。随后追加客户原始 system；缺省、null、空字符串视为空内容，字符串转为 text block，数组保留原始 block 及其字段。其他正文覆写模板保持原有语义。
 - 禁止覆盖 model、messages、stream，避免与调度、计费和响应协议产生冲突。
 - 以入站原始特征识别支持客户端。官方 CLI/VS Code 的 `claude-cli/版本`、Claude 桌面 UA、请求上下文的已有识别结果，以及保留归因块和合法 metadata 的中转流量，跳过正文覆写、会话补齐及账号请求头覆写。识别不使用即将覆写的出站 UA，也不是客户端身份的安全认证。
 - 管理员账号自检使用独立探测上下文；服务器自己生成的测试模板不会被误当成真实客户端而跳过配置。

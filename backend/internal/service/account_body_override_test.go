@@ -3,9 +3,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +46,99 @@ func bodyOverrideTestContext(keyID int64, session string) *gin.Context {
 }
 
 const bodyOverrideTestBody = `{"model":"test-model","max_tokens":16,"messages":[{"role":"user","content":"你好"}],"system":"客户原有说明","metadata":{"keep":9007199254740993}}`
+
+const bodyOverrideVSCodeTestBilling = "x-anthropic-billing-header: cc_version=2.1.126.e65; cc_entrypoint=claude-vscode; cch=21fb7;"
+
+func TestAccountBodyOverrideVSCodeSDKSystem(t *testing.T) {
+	prefixes := map[string]any{
+		"旧字符串配置": bodyOverrideVSCodeTestBilling,
+		"旧单段配置":  []any{map[string]any{"type": "text", "text": bodyOverrideVSCodeTestBilling}},
+		"完整双段配置": []any{
+			map[string]any{"type": "text", "text": bodyOverrideVSCodeTestBilling},
+			map[string]any{"type": "text", "text": bodyOverrideVSCodeSDKPrompt},
+		},
+	}
+	inputs := map[string]string{
+		"未传":   ``,
+		"null": `,"system":null`,
+		"空字符串": `,"system":""`,
+		"空数组":  `,"system":[]`,
+		"字符串":  `,"system":"你是一个中英文翻译助手"`,
+		"数组":   `,"system":[{"type":"text","text":"客户第一段","cache_control":{"type":"ephemeral"}},{"type":"text","text":"客户第二段"}]`,
+	}
+	for prefixName, prefix := range prefixes {
+		for inputName, input := range inputs {
+			t.Run(prefixName+"/"+inputName, func(t *testing.T) {
+				a := bodyOverrideTestAccount()
+				a.Credentials[credKeyBodyOverrides] = map[string]any{"system": prefix}
+				before, err := json.Marshal(a.Credentials)
+				require.NoError(t, err)
+				body := []byte(`{"model":"test-model","max_tokens":16,"stream":false,"messages":[{"role":"user","content":"你好"}],"metadata":{"keep":9007199254740993}` + input + `}`)
+				c := bodyOverrideTestContext(100, "downstream-session")
+				p, err := prepareAccountBodyOverride(context.Background(), c, a, body)
+				require.NoError(t, err)
+				system := gjson.GetBytes(p.Body, "system").Array()
+				require.GreaterOrEqual(t, len(system), 2)
+				require.Equal(t, bodyOverrideVSCodeTestBilling, system[0].Get("text").String())
+				require.Equal(t, bodyOverrideVSCodeSDKPrompt, system[1].Get("text").String())
+				require.Equal(t, "text", system[0].Get("type").String())
+				require.Equal(t, "text", system[1].Get("type").String())
+				switch inputName {
+				case "字符串":
+					require.Len(t, system, 3)
+					require.Equal(t, "你是一个中英文翻译助手", system[2].Get("text").String())
+				case "数组":
+					require.Len(t, system, 4)
+					original := gjson.GetBytes(body, "system").Array()
+					require.Equal(t, original[0].Raw, system[2].Raw)
+					require.Equal(t, original[1].Raw, system[3].Raw)
+				default:
+					require.Len(t, system, 2)
+				}
+				// 正文升级不改变业务字段、数字精度、账号配置、请求头规则或会话头体同步。
+				for _, field := range []string{"model", "messages", "max_tokens", "stream", "metadata.keep"} {
+					require.Equal(t, gjson.GetBytes(body, field).Raw, gjson.GetBytes(p.Body, field).Raw)
+				}
+				after, err := json.Marshal(a.Credentials)
+				require.NoError(t, err)
+				require.Equal(t, before, after)
+				h := make(http.Header)
+				p.applyHeaders(a, h)
+				require.Equal(t, "configured-client/1.0", h.Get("User-Agent"))
+				require.Equal(t, "cli", getHeaderRaw(h, "X-App"))
+				require.Equal(t, p.SessionID, h.Get("X-Claude-Code-Session-Id"))
+				uid := ParseMetadataUserID(gjson.GetBytes(p.Body, "metadata.user_id").String())
+				require.NotNil(t, uid)
+				require.Equal(t, p.SessionID, uid.SessionID)
+				again, err := prepareAccountBodyOverride(context.Background(), c, a, p.Body)
+				require.NoError(t, err)
+				require.JSONEq(t, string(p.Body), string(again.Body))
+			})
+		}
+	}
+}
+
+func TestAccountBodyOverrideVSCodePreservesConfiguredAndClientBlocks(t *testing.T) {
+	prefix := []byte(`[{"type":"text","text":"` + bodyOverrideVSCodeTestBilling + `"},{"type":"text","text":"账号其他说明"}]`)
+	// 只补齐配置前缀，客户已有归因块仍保留，不恢复暂缓的归因替换功能。
+	original := gjson.Parse(`[{"type":"text","text":"x-anthropic-billing-header: cc_entrypoint=custom;"},{"type":"text","text":"客户原有说明"}]`)
+	merged, err := prependBodyOverrideSystem(prefix, original)
+	require.NoError(t, err)
+	system := gjson.ParseBytes(merged).Array()
+	require.Len(t, system, 5)
+	require.Equal(t, bodyOverrideVSCodeTestBilling, system[0].Get("text").String())
+	require.Equal(t, bodyOverrideVSCodeSDKPrompt, system[1].Get("text").String())
+	require.Equal(t, "账号其他说明", system[2].Get("text").String())
+	require.Equal(t, original.Array()[0].Raw, system[3].Raw)
+	require.Equal(t, original.Array()[1].Raw, system[4].Raw)
+	for _, text := range []string{"普通自定义说明", "x-anthropic-billing-header: cc_entrypoint=cli;"} {
+		prefix, err := json.Marshal(text)
+		require.NoError(t, err)
+		merged, err := prependBodyOverrideSystem(prefix, gjson.Result{})
+		require.NoError(t, err)
+		require.Len(t, gjson.ParseBytes(merged).Array(), 1)
+	}
+}
 
 func TestAccountBodyOverrideValidation(t *testing.T) {
 	for _, input := range []map[string]any{
@@ -137,6 +232,7 @@ func TestAccountBodyOverrideSupportedClientsUntouched(t *testing.T) {
 			c := bodyOverrideTestContext(100, "native-session")
 			c.Request.Header.Set("User-Agent", ua)
 			a := bodyOverrideTestAccount()
+			a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
 			p, err := prepareAccountBodyOverride(context.Background(), c, a, []byte(bodyOverrideTestBody))
 			require.NoError(t, err)
 			require.Equal(t, bodyOverrideTestBody, string(p.Body))
@@ -149,13 +245,15 @@ func TestAccountBodyOverrideSupportedClientsUntouched(t *testing.T) {
 	// 经下游中转替换了 UA，但原始正文仍有客户端归因和 metadata，也跳过。
 	uid := FormatMetadataUserID("native-device", "", uuid.NewString(), NewMetadataFormatMinVersion)
 	body, _ := json.Marshal(map[string]any{"model": "m", "system": []any{map[string]any{"type": "text", "text": "x-anthropic-billing-header: cc_entrypoint=claude-vscode;"}}, "metadata": map[string]any{"user_id": uid}})
-	p, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(100, ""), bodyOverrideTestAccount(), body)
+	a := bodyOverrideTestAccount()
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+	p, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(100, ""), a, body)
 	require.NoError(t, err)
 	require.True(t, p.SkipHeaderOverrides)
 	require.Equal(t, body, p.Body)
 	// 旧版本客户端可能没有归因块；经过中转后仍保留官方身份说明和合法 metadata。
 	legacyBody, _ := json.Marshal(map[string]any{"model": "m", "system": "You are Claude Code, Anthropic's official CLI for Claude.", "metadata": map[string]any{"user_id": uid}})
-	legacy, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(100, ""), bodyOverrideTestAccount(), legacyBody)
+	legacy, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(100, ""), a, legacyBody)
 	require.NoError(t, err)
 	require.True(t, legacy.SkipHeaderOverrides)
 	require.Equal(t, legacyBody, legacy.Body)
@@ -234,6 +332,7 @@ func TestAccountBodyOverrideOutboundBuilders(t *testing.T) {
 			nativeContext.Request.Header.Set("X-App", "native-app")
 			nativeContext.Request.Header.Set("Anthropic-Beta", "context-management-2025-06-27")
 			nativeAccount := bodyOverrideTestAccount()
+			nativeAccount.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
 			nativeAccount.Credentials[credKeyHeaderOverrides].(map[string]any)["anthropic-beta"] = "configured-beta-must-not-apply"
 			native, nativeErr := build(nativeContext, nativeAccount)
 			require.NoError(t, nativeErr)
@@ -246,10 +345,17 @@ func TestAccountBodyOverrideOutboundBuilders(t *testing.T) {
 			require.Equal(t, "客户原有说明", gjson.GetBytes(nativeBody, "system").String())
 			require.False(t, gjson.GetBytes(nativeBody, "metadata.user_id").Exists())
 
-			r, err := build(bodyOverrideTestContext(100, "downstream-session"), bodyOverrideTestAccount())
+			a := bodyOverrideTestAccount()
+			a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+			r, err := build(bodyOverrideTestContext(100, "downstream-session"), a)
 			require.NoError(t, err)
 			body, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
+			system := gjson.GetBytes(body, "system").Array()
+			require.Len(t, system, 3)
+			require.Equal(t, bodyOverrideVSCodeTestBilling, system[0].Get("text").String())
+			require.Equal(t, bodyOverrideVSCodeSDKPrompt, system[1].Get("text").String())
+			require.Equal(t, "客户原有说明", system[2].Get("text").String())
 			uid := ParseMetadataUserID(gjson.GetBytes(body, "metadata.user_id").String())
 			require.NotNil(t, uid)
 			require.Equal(t, uid.SessionID, getHeaderRaw(r.Header, "X-Claude-Code-Session-Id"))
@@ -308,4 +414,228 @@ func TestAccountBodyOverridePassthroughFailoverDoesNotLeak(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "额外系统说明", gjson.GetBytes(parsed.Body.Bytes(), "system.0.text").String())
+}
+
+func TestAccountBodyOverrideVSCodeMCPToolRewriteAndRestore(t *testing.T) {
+	a := bodyOverrideTestAccount()
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+
+	longToolName := "very_long_alterdo_custom_workspace_diagnostic_tool_name_exceeding_sixty_four_chars"
+	body := []byte(fmt.Sprintf(`{
+		"model":"claude-opus-5-5",
+		"max_tokens":1024,
+		"tools":[
+			{"name":"read_file","description":"read","input_schema":{"type":"object"}},
+			{"name":"read","description":"short prefix","input_schema":{"type":"object"}},
+			{"name":"mcp__already__ok","description":"keep","input_schema":{"type":"object"}},
+			{"type":"web_search_20250305","name":"web_search"},
+			{"name":%q,"description":"long","input_schema":{"type":"object"}}
+		],
+		"tool_choice":{"type":"tool","name":"read_file"},
+		"messages":[
+			{"role":"user","content":"hi"},
+			{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read_file","input":{"path":"a.go"}}]},
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}
+		]
+	}`, longToolName))
+
+	c := bodyOverrideTestContext(168, "alterdo-sess")
+	plan, err := prepareAccountBodyOverride(context.Background(), c, a, body)
+	require.NoError(t, err)
+
+	// 1. 验证出站 tools / tool_choice / 历史 tool_use 同步加 mcp__ext__ 前缀，且服务端内置工具与已有 mcp__ 工具保持原样。
+	require.Equal(t, "mcp__ext__read_file", gjson.GetBytes(plan.Body, "tools.0.name").String())
+	require.Equal(t, "mcp__ext__read", gjson.GetBytes(plan.Body, "tools.1.name").String())
+	require.Equal(t, "mcp__already__ok", gjson.GetBytes(plan.Body, "tools.2.name").String())
+	require.Equal(t, "web_search", gjson.GetBytes(plan.Body, "tools.3.name").String())
+	mappedLong := gjson.GetBytes(plan.Body, "tools.4.name").String()
+	require.True(t, strings.HasPrefix(mappedLong, "mcp__ext__"))
+	require.LessOrEqual(t, len(mappedLong), maxAnthropicToolNameLen)
+	require.Equal(t, "mcp__ext__read_file", gjson.GetBytes(plan.Body, "tool_choice.name").String())
+	require.Equal(t, "mcp__ext__read_file", gjson.GetBytes(plan.Body, "messages.1.content.0.name").String())
+
+	// 2. 验证同请求重试幂等：再次进入 prepareAccountBodyOverride 不会重复叠加 mcp__ext__ 前缀。
+	again, err := prepareAccountBodyOverride(context.Background(), c, a, plan.Body)
+	require.NoError(t, err)
+	require.Equal(t, "mcp__ext__read_file", gjson.GetBytes(again.Body, "tools.0.name").String())
+	require.Equal(t, mappedLong, gjson.GetBytes(again.Body, "tools.4.name").String())
+
+	// 3. 验证响应侧 reverseToolNamesIfPresent 还原（包含长短前缀防冲突及超长哈希名精确还原）。
+	sseLine := fmt.Sprintf(`data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_2","name":"mcp__ext__read_file","input":{}}}`)
+	require.Contains(t, string(reverseToolNamesIfPresent(c, []byte(sseLine))), `"name":"read_file"`)
+	longLine := fmt.Sprintf(`data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_3","name":%q,"input":{}}}`, mappedLong)
+	require.Contains(t, string(reverseToolNamesIfPresent(c, []byte(longLine))), fmt.Sprintf(`"name":%q`, longToolName))
+
+	// 4. 官方客户端跳过覆写，工具名不被修改也不写入 toolNameRewriteKey。
+	nativeCtx := bodyOverrideTestContext(168, "native-sess")
+	nativeCtx.Request.Header.Set("User-Agent", "claude-cli/2.1.126 (external, claude-vscode)")
+	nativePlan, err := prepareAccountBodyOverride(context.Background(), nativeCtx, a, body)
+	require.NoError(t, err)
+	require.True(t, nativePlan.SkipHeaderOverrides)
+	require.Equal(t, "read_file", gjson.GetBytes(nativePlan.Body, "tools.0.name").String())
+	require.Nil(t, toolNameRewriteFromContext(nativeCtx))
+}
+
+func TestAccountBodyOverrideThinkingCompat(t *testing.T) {
+	a := bodyOverrideTestAccount()
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+
+	// claude-opus-5-5 不支持 enabled+budget_tokens，应自动转为 adaptive 并删除 budget_tokens。
+	opusBody := []byte(`{"model":"claude-opus-5-5","max_tokens":2048,"thinking":{"type":"enabled","budget_tokens":1024},"messages":[{"role":"user","content":"hi"}]}`)
+	opusPlan, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(168, "s1"), a, opusBody)
+	require.NoError(t, err)
+	require.Equal(t, "adaptive", gjson.GetBytes(opusPlan.Body, "thinking.type").String())
+	require.False(t, gjson.GetBytes(opusPlan.Body, "thinking.budget_tokens").Exists())
+
+	// claude-sonnet-4-6 仍支持 enabled+budget_tokens，应保持原样不改写。
+	sonnetBody := []byte(`{"model":"claude-sonnet-4-6","max_tokens":2048,"thinking":{"type":"enabled","budget_tokens":1024},"messages":[{"role":"user","content":"hi"}]}`)
+	sonnetPlan, err := prepareAccountBodyOverride(context.Background(), bodyOverrideTestContext(168, "s2"), a, sonnetBody)
+	require.NoError(t, err)
+	require.Equal(t, "enabled", gjson.GetBytes(sonnetPlan.Body, "thinking.type").String())
+	require.Equal(t, int64(1024), gjson.GetBytes(sonnetPlan.Body, "thinking.budget_tokens").Int())
+}
+
+func TestAccountBodyOverridePassthroughToolRewriteEndToEnd(t *testing.T) {
+	upstream := &anthropicHTTPUpstreamRecorder{
+		resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(
+				`{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_1","name":"mcp__ext__diagnostic_echo","input":{"text":"OK"}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}`,
+			)),
+		},
+	}
+	svc := &GatewayService{
+		cfg:                  &config.Config{},
+		httpUpstream:         upstream,
+		responseHeaderFilter: compileResponseHeaderFilter(&config.Config{}),
+	}
+	a := bodyOverrideTestAccount()
+	a.Credentials["api_key"] = "test-only-key"
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+
+	reqBody := []byte(`{"model":"claude-opus-5-5","max_tokens":512,"tools":[{"name":"diagnostic_echo","description":"echo","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"call diagnostic_echo"}]}`)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(reqBody))
+	c.Set("api_key", &APIKey{ID: 168})
+
+	parsed := &ParsedRequest{Body: NewRequestBodyRef(reqBody), Model: "claude-opus-5-5"}
+	_, err := svc.forwardAnthropicAPIKeyPassthroughWithInput(context.Background(), c, a, anthropicPassthroughForwardInput{
+		Body: reqBody, Parsed: parsed, RequestModel: "claude-opus-5-5", OriginalModel: "claude-opus-5-5", StartTime: time.Now(),
+	})
+	require.NoError(t, err)
+	// 发往上游的是带 mcp__ext__ 前缀的工具名，回传给客户端的已还原为原名 diagnostic_echo。
+	require.Equal(t, "mcp__ext__diagnostic_echo", gjson.GetBytes(upstream.lastBody, "tools.0.name").String())
+	require.Equal(t, "diagnostic_echo", gjson.GetBytes(recorder.Body.Bytes(), "content.0.name").String())
+}
+
+func TestAccountBodyOverrideMCPToolNameCollisionAndStructuredRestore(t *testing.T) {
+	a := bodyOverrideTestAccount()
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+
+	// 客户端同时定义了 read_file 与 mcp__ext__read_file，验证后者被预留、前者自动避让不重名。
+	body := []byte(`{
+		"model":"claude-opus-5-5",
+		"max_tokens":512,
+		"tools":[
+			{"name":"read_file","description":"custom","input_schema":{"type":"object"}},
+			{"name":"mcp__ext__read_file","description":"existing mcp","input_schema":{"type":"object"}}
+		],
+		"messages":[{"role":"user","content":"hi"}]
+	}`)
+	c := bodyOverrideTestContext(168, "collision-sess")
+	plan, err := prepareAccountBodyOverride(context.Background(), c, a, body)
+	require.NoError(t, err)
+
+	mappedReadFile := gjson.GetBytes(plan.Body, "tools.0.name").String()
+	keptExistingMCP := gjson.GetBytes(plan.Body, "tools.1.name").String()
+	require.Equal(t, "mcp__ext__read_file", keptExistingMCP)
+	require.True(t, strings.HasPrefix(mappedReadFile, "mcp__ext__"))
+	require.NotEqual(t, keptExistingMCP, mappedReadFile)
+	require.LessOrEqual(t, len(mappedReadFile), maxAnthropicToolNameLen)
+
+	// 验证结构化精准还原：只还原 tool_use.name，绝不误改 input 参数中的文件名和正文文本。
+	nonStreamResp := fmt.Sprintf(
+		`{"id":"msg_2","type":"message","role":"assistant","content":[{"type":"text","text":"准备读取 %s.json"},{"type":"tool_use","id":"toolu_a","name":%q,"input":{"path":"%s.json"}},{"type":"tool_use","id":"toolu_b","name":"mcp__ext__read_file","input":{"path":"a.json"}}]}`,
+		mappedReadFile, mappedReadFile, mappedReadFile,
+	)
+	restoredJSON := reverseToolNamesIfPresent(c, []byte(nonStreamResp))
+	require.Equal(t, fmt.Sprintf("准备读取 %s.json", mappedReadFile), gjson.GetBytes(restoredJSON, "content.0.text").String())
+	require.Equal(t, "read_file", gjson.GetBytes(restoredJSON, "content.1.name").String())
+	require.Equal(t, fmt.Sprintf("%s.json", mappedReadFile), gjson.GetBytes(restoredJSON, "content.1.input.path").String())
+	require.Equal(t, "mcp__ext__read_file", gjson.GetBytes(restoredJSON, "content.2.name").String())
+
+	// 验证流式 SSE：content_block_start 还原 name，input_json_delta 原样保留不被误改。
+	sseStart := fmt.Sprintf("event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_a\",\"name\":%q,\"input\":{}}}\n\n", mappedReadFile)
+	restoredStart := string(reverseToolNamesIfPresent(c, []byte(sseStart)))
+	require.Contains(t, restoredStart, `"name":"read_file"`)
+
+	sseDelta := fmt.Sprintf("data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"%s.json\\\"}\"}}", mappedReadFile)
+	restoredDelta := string(reverseToolNamesIfPresent(c, []byte(sseDelta)))
+	require.Equal(t, sseDelta, restoredDelta)
+
+	// 验证 Responses 完整流式生命周期（output_item.added / arguments.delta / arguments.done / output_item.done / completed / incomplete）：
+	// 工具名字段全部还原为 read_file，arguments/delta/正文中的文件名保持原样不被误改。
+	respAdded := fmt.Sprintf("event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":%q,\"arguments\":\"\"}}\n\n", mappedReadFile)
+	require.Contains(t, string(reverseToolNamesIfPresent(c, []byte(respAdded))), `"name":"read_file"`)
+
+	respArgDelta := fmt.Sprintf("data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":%q,\"delta\":\"{\\\"path\\\":\\\"%s.json\\\"}\"}", mappedReadFile, mappedReadFile)
+	restoredArgDelta := reverseToolNamesIfPresent(c, []byte(respArgDelta))
+	argDeltaJSON := strings.TrimPrefix(string(restoredArgDelta), "data: ")
+	require.Equal(t, "read_file", gjson.Get(argDeltaJSON, "name").String())
+	require.Equal(t, fmt.Sprintf(`{"path":"%s.json"}`, mappedReadFile), gjson.Get(argDeltaJSON, "delta").String())
+
+	respArgDone := fmt.Sprintf("data: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":%q,\"arguments\":\"{\\\"path\\\":\\\"%s.json\\\"}\"}", mappedReadFile, mappedReadFile)
+	restoredArgDone := reverseToolNamesIfPresent(c, []byte(respArgDone))
+	argDoneJSON := strings.TrimPrefix(string(restoredArgDone), "data: ")
+	require.Equal(t, "read_file", gjson.Get(argDoneJSON, "name").String())
+	require.Equal(t, fmt.Sprintf(`{"path":"%s.json"}`, mappedReadFile), gjson.Get(argDoneJSON, "arguments").String())
+
+	respCompleted := fmt.Sprintf("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"检查 %s.json\"}]},{\"type\":\"function_call\",\"id\":\"fc_1\",\"name\":%q,\"arguments\":\"{\\\"path\\\":\\\"%s.json\\\"}\"}]}}", mappedReadFile, mappedReadFile, mappedReadFile)
+	restoredCompleted := reverseToolNamesIfPresent(c, []byte(respCompleted))
+	completedJSON := strings.TrimPrefix(string(restoredCompleted), "data: ")
+	require.Equal(t, fmt.Sprintf("检查 %s.json", mappedReadFile), gjson.Get(completedJSON, "response.output.0.content.0.text").String())
+	require.Equal(t, "read_file", gjson.Get(completedJSON, "response.output.1.name").String())
+	require.Equal(t, fmt.Sprintf(`{"path":"%s.json"}`, mappedReadFile), gjson.Get(completedJSON, "response.output.1.arguments").String())
+
+	respIncomplete := fmt.Sprintf("data: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"resp_2\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_2\",\"name\":%q,\"arguments\":\"{}\"}]}}", mappedReadFile)
+	restoredIncomplete := reverseToolNamesIfPresent(c, []byte(respIncomplete))
+	incompleteJSON := strings.TrimPrefix(string(restoredIncomplete), "data: ")
+	require.Equal(t, "read_file", gjson.Get(incompleteJSON, "response.output.0.name").String())
+}
+
+func TestAccountBodyOverrideForwardEntryOpus55ThinkingCompat(t *testing.T) {
+	upstream := &anthropicHTTPUpstreamRecorder{
+		resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(
+				`{"id":"msg_3","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2}}`,
+			)),
+		},
+	}
+	svc := &GatewayService{
+		cfg:                  &config.Config{},
+		httpUpstream:         upstream,
+		responseHeaderFilter: compileResponseHeaderFilter(&config.Config{}),
+	}
+	a := bodyOverrideTestAccount()
+	a.Credentials["api_key"] = "test-only-key"
+	a.Extra = map[string]any{"anthropic_passthrough": true}
+	a.Credentials[credKeyBodyOverrides] = map[string]any{"system": bodyOverrideVSCodeTestBilling}
+
+	// 从 Forward 真实入口传入 claude-opus-5-5 + thinking.type=enabled，验证不会被前置 validateClaude55Request 拦成 400。
+	reqBody := []byte(`{"model":"claude-opus-5-5","max_tokens":2048,"thinking":{"type":"enabled","budget_tokens":1024},"messages":[{"role":"user","content":"hi"}]}`)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(reqBody))
+	c.Set("api_key", &APIKey{ID: 168})
+
+	parsed := &ParsedRequest{Body: NewRequestBodyRef(reqBody), Model: "claude-opus-5-5"}
+	_, err := svc.Forward(context.Background(), c, a, parsed)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "adaptive", gjson.GetBytes(upstream.lastBody, "thinking.type").String())
+	require.False(t, gjson.GetBytes(upstream.lastBody, "thinking.budget_tokens").Exists())
 }

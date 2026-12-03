@@ -1858,7 +1858,8 @@ func TestSonnet55RejectsUnsupportedParametersBeforeMimicry(t *testing.T) {
 }
 
 func TestSonnet55PreservesSignedHistoryAndAcceptsDefaultParameters(t *testing.T) {
-	body := []byte(`{"model":"claude-sonnet-5-5","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"signed"},{"type":"redacted_thinking","data":"encrypted"},{"type":"tool_use","id":"toolu_1","name":"lookup","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}],"thinking":{"type":"between_tools"},"output_config":{"effort":"high"},"tool_choice":{"type":"none"},"temperature":1,"top_p":0.99}`)
+	// 默认采样值需要单独传入；新模型不接受 temperature 与 top_p 同时出现。
+	body := []byte(`{"model":"claude-sonnet-5-5","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"signed"},{"type":"redacted_thinking","data":"encrypted"},{"type":"tool_use","id":"toolu_1","name":"lookup","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}],"thinking":{"type":"between_tools"},"output_config":{"effort":"high"},"tool_choice":{"type":"none"},"top_p":0.99}`)
 	require.NoError(t, validateClaude55Request(body, "anthropic/claude-sonnet-5.5"))
 	require.JSONEq(t, string(body), string(FilterThinkingBlocks(body, "claude-sonnet-5-5")))
 	withoutThinking, _ := deleteJSONPathBytes(body, "thinking")
