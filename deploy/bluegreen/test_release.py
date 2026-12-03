@@ -34,6 +34,7 @@ class FakeDocker:
         self.promoted_names, self.draining, self.failed_controls = set(), set(), set()
         self.busy = {}
         self.image_id = 'new-image'
+        self.image_migrations = None
         self.remaining = [0]
         self.old_active = 0
         self.bad_route = False
@@ -74,7 +75,8 @@ class FakeDocker:
         if args[:2] == ('image', 'inspect'):
             return json.dumps([{'Id': self.image_id, 'Config': {'Labels': self.labels}}])
         if args[0] == 'run':
-            return json.dumps({'version': '6.6.6', 'capability': self.capability, 'migrations': self.schema})
+            return json.dumps({'version': '6.6.6', 'capability': self.capability,
+                'migrations': self.schema if self.image_migrations is None else self.image_migrations})
         if args[:2] == ('exec', self.cfg['postgres_container']):
             return json.dumps(self.schema)
         if args[0] == 'compose' and 'config' in args:
@@ -133,6 +135,54 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(self.rel.root.exists())
         self.assertFalse(self.docker.stops)
         self.assertFalse(any(c[0] == 'compose' and 'up' in c for c in self.docker.calls))
+
+    def test_known_line_ending_difference_is_blocked_by_default(self):
+        name = '248_koko_video_tasks.sql'
+        old, current = release.KNOWN_LINE_ENDING_CHECKSUMS[name]
+        self.docker.schema = {name: old}
+        self.docker.image_migrations = {name: current}
+        with self.assertRaisesRegex(release.ReleaseError, '迁移摘要不同'):
+            self.rel.prepare()
+        self.assertFalse(any(call[0] == 'compose' and 'up' in call for call in self.docker.calls))
+
+    def test_reviewed_line_ending_difference_preserves_database_record(self):
+        name = '248_koko_video_tasks.sql'
+        old, current = release.KNOWN_LINE_ENDING_CHECKSUMS[name]
+        self.cfg['reviewed_line_ending_checksums'] = [name]
+        self.docker.schema = {name: old}
+        self.docker.image_migrations = {name: current}
+        state = self.rel.prepare()
+        self.assertEqual(state['database_migrations'], {name: old})
+        self.assertEqual(state['line_ending_compatibility'], [name])
+        self.rel.activate()
+        self.assertEqual(self.docker.schema, {name: old})
+
+    def test_reviewed_line_ending_does_not_allow_unknown_checksum(self):
+        name = '248_koko_video_tasks.sql'
+        old, current = release.KNOWN_LINE_ENDING_CHECKSUMS[name]
+        self.cfg['reviewed_line_ending_checksums'] = [name]
+        for actual, expected in [('unexpected', current), (old, 'unexpected')]:
+            self.docker.schema = {name: actual}
+            self.docker.image_migrations = {name: expected}
+            with self.assertRaisesRegex(release.ReleaseError, '迁移摘要不同'):
+                self.rel.preflight()
+
+    def test_reviewed_line_ending_detects_database_change_after_prepare(self):
+        name = '248_koko_video_tasks.sql'
+        old, current = release.KNOWN_LINE_ENDING_CHECKSUMS[name]
+        self.cfg['reviewed_line_ending_checksums'] = [name]
+        self.docker.schema = {name: old}
+        self.docker.image_migrations = {name: current}
+        self.rel.prepare()
+        self.docker.schema = {name: current}
+        with self.assertRaisesRegex(release.ReleaseError, '准备之后数据库迁移发生变化'):
+            self.rel.activate()
+        self.assertEqual(self.before, {path: Path(path).read_bytes() for path in self.before})
+
+    def test_reviewed_line_ending_rejects_unknown_migration_name(self):
+        self.cfg['reviewed_line_ending_checksums'] = ['another.sql']
+        with self.assertRaisesRegex(release.ReleaseError, '未知迁移'):
+            self.rel.preflight()
 
     def test_candidate_is_isolated_and_has_stop_grace(self):
         state = self.rel.prepare()

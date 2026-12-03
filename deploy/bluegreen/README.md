@@ -71,6 +71,7 @@ python3 deploy/bluegreen/release.py --config /private/release.json rollback
 ## 范围与发布门槛
 
 - 仅支持应用更新。新旧迁移摘要必须与数据库完全相同；有新迁移或历史 checksum 差异时拒绝走快速路径，另行评估兼容变更。
+- 历史换行差异单独审查：默认仍拒绝历史 checksum 差异。仅在确认当前旧版本与候选的迁移 SQL、迁移执行器逐文件相同，且差异命中执行器已有的 248/249 两组 CRLF/LF 精确校验值后，才可在私有发布配置的 `reviewed_line_ending_checksums` 数组中列出对应文件名。未知值、新增/缺失迁移仍拒绝；数据库原始记录保持不变，准备后任何迁移元数据变化也会阻止切流。
 - 数据库、Redis 和宿主机仍是单点；此工具不覆盖它们的升级或故障。
 - Nginx 是共享入口，使用平滑 reload，不重启共享容器、不更改其他站点配置。
 - 控制接口只监听容器内 `127.0.0.1:19090`，默认关闭，不注册到业务路由。通过 `docker exec <容器> /app/sub2api --deployment status|drain|resume|promote` 使用。字段及接口有中文注释与 Swagger 标注。

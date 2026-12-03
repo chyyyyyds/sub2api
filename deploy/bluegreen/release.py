@@ -20,6 +20,14 @@ class ReleaseError(RuntimeError):
     pass
 
 
+# 与应用既有迁移执行器一致的两组历史换行差异，必须单独审查后显式启用。
+# 不接受任意校验值替换，不更新 schema_migrations，也不执行迁移 SQL。
+KNOWN_LINE_ENDING_CHECKSUMS = {
+    '248_koko_video_tasks.sql': ('3d9397deba9829473ceae9a8c10f16d8ee5d968d0bc73c1c376e9ae9d5cdf60f', 'c96a3ab8c1a61229fa22c6bb4dc3d7c51893bc0b2e50f75b1ff59203bfe214d8'),
+    '249_koko_video_group_gate.sql': ('15ffeee8a30332c5bd2dae1f1bffe11e6a639a71546bb89ce2ec0b3ae5273d8a', 'd488ad7125ffdc93d7a878967e79c666819644dad1c328519874fdc013f47edc'),
+}
+
+
 def require(condition, message):
     if not condition:
         raise ReleaseError(message)
@@ -184,9 +192,27 @@ class Release:
 
     def migrations(self):
         query = "SELECT coalesce(json_object_agg(filename, checksum),'{}'::json) FROM schema_migrations"
+        # SQL 作为独立位置参数传入，避免 '{}' 等字符串被嵌套 shell 引号吞掉。
         output = self.docker('exec', self.cfg['postgres_container'], 'sh', '-c',
-            'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1 -c \'' + query + "'")
+            'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1 -c "$1"',
+            'bluegreen-migrations', query)
         return json.loads(output)
+
+    def verify_migrations(self, expected):
+        actual = self.migrations()
+        reviewed = self.cfg.get('reviewed_line_ending_checksums', [])
+        require(isinstance(reviewed, list) and all(isinstance(name, str) and name in KNOWN_LINE_ENDING_CHECKSUMS for name in reviewed),
+            '历史换行审查名单包含未知迁移')
+        require(set(actual) == set(expected), '数据库与候选迁移摘要不同，须另行评估兼容迁移')
+        compatible = []
+        for name, checksum in expected.items():
+            if actual[name] == checksum:
+                continue
+            # 默认严格拒绝；只有名称、数据库旧值、候选当前值三者精确匹配才能通过。
+            require(name in reviewed and KNOWN_LINE_ENDING_CHECKSUMS.get(name) == (actual[name], checksum),
+                '数据库与候选迁移摘要不同，须另行评估兼容迁移：' + name)
+            compatible.append(name)
+        return actual, sorted(compatible)
 
     def preflight(self):
         old = self.docker.inspect(self.current())
@@ -200,7 +226,7 @@ class Release:
             '--entrypoint', '/app/sub2api', self.cfg['image'], '--deployment-manifest'))
         require(manifest.get('capability') == 'blue-green-v1' and manifest.get('version') == '6.6.6', '候选镜像缺少蓝绿修复')
         # 快速蓝绿路径不执行新迁移，也不接受未经核实的历史 checksum 差异。
-        require(manifest['migrations'] == self.migrations(), '数据库与候选迁移摘要不同，须另行评估兼容迁移')
+        database_migrations, line_ending_compatibility = self.verify_migrations(manifest['migrations'])
         base = json.loads(self.docker('compose', '-p', self.cfg['project'], '-f', self.cfg['compose_path'],
             'config', '--format', 'json'))
         old_name = old['Name'].lstrip('/')
@@ -219,7 +245,8 @@ class Release:
         require(name != old_name, '不能用当前发布快照覆盖自身')
         return {'phase': 'preflight', 'old': old_name, 'old_id': old['Id'], 'image_id': image['Id'],
             'candidate': name, 'port': port, 'nginx_before': nginx, 'compose_hash': digest(Path(self.cfg['compose_path']).read_bytes()),
-            'migrations': manifest['migrations'], 'source_hash': self.cfg['source_hash'],
+            'migrations': manifest['migrations'], 'database_migrations': database_migrations,
+            'line_ending_compatibility': line_ending_compatibility, 'source_hash': self.cfg['source_hash'],
             'legacy_old': old_name == self.cfg['initial_container'] and
                 'SERVER_DEPLOYMENT_CONTROL_ENABLED=true' not in old.get('Config', {}).get('Env', [])}, base
 
@@ -254,7 +281,7 @@ class Release:
         if self.state_path.exists():
             previous = self.state()
             require(previous['phase'] == 'preparing', '此发布标识已有状态，请继续原流程；相同源码再次发布须使用新的 release_id')
-            for key in ['old', 'old_id', 'image_id', 'port', 'nginx_before', 'compose_hash', 'migrations']:
+            for key in ['old', 'old_id', 'image_id', 'port', 'nginx_before', 'compose_hash', 'migrations', 'database_migrations', 'line_ending_compatibility']:
                 require(previous[key] == state[key], '重试准备前运行环境已变化：' + key)
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.root, 0o700)
@@ -308,7 +335,8 @@ class Release:
         state = self.state()
         require(state['phase'] == 'ready', '候选尚未完成验收')
         self.verify_unchanged(state)
-        require(self.migrations() == state['migrations'], '准备之后数据库迁移发生变化')
+        # 保存并比较原始数据库摘要，兼容判定不能掩盖候选准备后发生的任何元数据修改。
+        require(self.migrations() == state.get('database_migrations', state['migrations']), '准备之后数据库迁移发生变化')
         require(self.docker.control(state['candidate'])['ready'], '候选当前不就绪')
         # 写入切换意图后再修改入口，进程中断时可显式 rollback 恢复两份备份。
         state['phase'] = 'switching'
