@@ -5,6 +5,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1025,4 +1028,155 @@ func (s *emailCacheStub) IncrNotifyVerifyCodeAttempts(context.Context, string) (
 
 func (s *emailCacheStub) ConsumePasswordResetToken(context.Context, string, string) (bool, error) {
 	return false, nil
+}
+
+// quotaSettingRepoStub 支持并发原子扣减全局剩余注册名额的测试桩。
+type quotaSettingRepoStub struct {
+	mu     sync.Mutex
+	values map[string]string
+}
+
+func (s *quotaSettingRepoStub) Get(_ context.Context, key string) (*Setting, error) {
+	val, err := s.GetValue(context.Background(), key)
+	if err != nil {
+		return nil, err
+	}
+	return &Setting{Key: key, Value: val}, nil
+}
+
+func (s *quotaSettingRepoStub) GetValue(_ context.Context, key string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.values[key]
+	if !ok {
+		return "", ErrSettingNotFound
+	}
+	return v, nil
+}
+
+func (s *quotaSettingRepoStub) Set(_ context.Context, key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.values == nil {
+		s.values = map[string]string{}
+	}
+	s.values[key] = value
+	return nil
+}
+
+func (s *quotaSettingRepoStub) GetMultiple(_ context.Context, keys []string) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]string, len(keys))
+	for _, k := range keys {
+		if v, ok := s.values[k]; ok {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
+func (s *quotaSettingRepoStub) SetMultiple(_ context.Context, settings map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.values == nil {
+		s.values = map[string]string{}
+	}
+	for k, v := range settings {
+		s.values[k] = v
+	}
+	return nil
+}
+
+func (s *quotaSettingRepoStub) GetAll(_ context.Context) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]string, len(s.values))
+	for k, v := range s.values {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (s *quotaSettingRepoStub) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.values, key)
+	return nil
+}
+
+func (s *quotaSettingRepoStub) ConsumeRegistrationQuota(_ context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, ok := s.values[SettingKeyRegistrationRemainingQuota]
+	if !ok {
+		raw = strconv.Itoa(DefaultRegistrationRemainingQuota)
+	}
+	remaining, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || remaining <= 0 {
+		return false, nil
+	}
+	s.values[SettingKeyRegistrationRemainingQuota] = strconv.Itoa(remaining - 1)
+	return true, nil
+}
+
+func TestAuthService_Register_GlobalQuotaDecrementAndStopAtZero(t *testing.T) {
+	cfg := &config.Config{
+		JWT:     config.JWTConfig{Secret: "test-secret", ExpireHour: 24},
+		Default: config.DefaultConfig{UserBalance: 0, UserConcurrency: 20},
+	}
+	settingRepo := &quotaSettingRepoStub{
+		values: map[string]string{
+			SettingKeyRegistrationEnabled:      "true",
+			SettingKeyRegistrationQuotaEnabled: "true",
+			// 未显式设置 registration_remaining_quota → 自动采用默认 3
+		},
+	}
+	settingSvc := NewSettingService(settingRepo, cfg)
+	userRepo := &userRepoStub{nextID: 1}
+	authSvc := NewAuthService(nil, userRepo, nil, nil, cfg, settingSvc, nil, nil, nil, nil, nil, nil, nil)
+
+	ctx := context.Background()
+	require.Equal(t, 3, settingSvc.GetRegistrationRemainingQuota(ctx))
+
+	// 1. 连续注册 3 人：3 → 2 → 1 → 0
+	for i := 1; i <= 3; i++ {
+		_, _, err := authSvc.Register(ctx, fmt.Sprintf("u%d@example.com", i), "password123")
+		require.NoError(t, err)
+		require.Equal(t, 3-i, settingSvc.GetRegistrationRemainingQuota(ctx))
+	}
+
+	// 2. 归零后第 4 人注册与发验证码均被拦截
+	_, _, err := authSvc.Register(ctx, "u4@example.com", "password123")
+	require.ErrorIs(t, err, ErrRegistrationQuotaExhausted)
+	_, err = authSvc.SendVerifyCodeAsync(ctx, "u4@example.com")
+	require.ErrorIs(t, err, ErrRegistrationQuotaExhausted)
+
+	// 3. 管理员补充 1 个名额后恢复可注册，且建号失败时不扣名额
+	require.NoError(t, settingRepo.Set(ctx, SettingKeyRegistrationRemainingQuota, "1"))
+	userRepo.createErr = ErrEmailExists
+	_, _, err = authSvc.Register(ctx, "dup@example.com", "password123")
+	require.ErrorIs(t, err, ErrEmailExists)
+	require.Equal(t, 1, settingSvc.GetRegistrationRemainingQuota(ctx), "建号失败不应消耗名额")
+
+	userRepo.createErr = nil
+	_, _, err = authSvc.Register(ctx, "u5@example.com", "password123")
+	require.NoError(t, err)
+	require.Equal(t, 0, settingSvc.GetRegistrationRemainingQuota(ctx))
+
+	// 4. 关闭全局名额开关后，即使剩余为 0 仍允许正常注册
+	require.NoError(t, settingRepo.Set(ctx, SettingKeyRegistrationQuotaEnabled, "false"))
+	_, _, err = authSvc.Register(ctx, "u6@example.com", "password123")
+	require.NoError(t, err)
+}
+
+func TestSettingService_UpdateSettings_RegistrationRemainingQuotaRejectsNegative(t *testing.T) {
+	repo := &quotaSettingRepoStub{values: map[string]string{}}
+	svc := NewSettingService(repo, &config.Config{})
+	err := svc.UpdateSettings(context.Background(), &SystemSettings{
+		RegistrationQuotaEnabled:   true,
+		RegistrationRemainingQuota: -1,
+	})
+	require.Error(t, err)
+	require.Equal(t, "INVALID_REGISTRATION_REMAINING_QUOTA", infraerrors.Reason(err))
 }

@@ -170,6 +170,10 @@ func (d *downReserveCache) ReserveInflightBalance(ctx context.Context, userID in
 	return d.down.ReserveInflightBalance(ctx, userID, requestID, amount, balance, ttl)
 }
 
+func (d *downReserveCache) ReserveInflightBalanceStrict(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration, strictFirst bool, strictThreshold, strictAmount float64) (bool, float64, error) {
+	return d.down.ReserveInflightBalanceStrict(ctx, userID, requestID, amount, balance, ttl, strictFirst, strictThreshold, strictAmount)
+}
+
 func (d *downReserveCache) ReleaseInflightBalance(ctx context.Context, userID int64, requestID string) error {
 	return d.down.ReleaseInflightBalance(ctx, userID, requestID)
 }
@@ -353,4 +357,182 @@ func TestReserveFixedCharge_ConcurrentChargesAdmitOnlyWhatAPIKeyQuotaCovers(t *t
 	require.NoError(t, err)
 	require.Zero(t, remaining)
 	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+}
+
+func newStrictInflightTestEnv(t *testing.T, threshold float64, softMaxOutput int) (*miniredis.Miniredis, *billingCache, *service.BillingCacheService) {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	cache := &billingCache{rdb: rdb}
+	cfg := &config.Config{}
+	cfg.Billing.InflightReservation = config.InflightReservationConfig{
+		Enabled:                            true,
+		TTLSeconds:                         60,
+		DefaultMaxTokens:                   8192,
+		MaxOutputTokens:                    128000,
+		MaxInputTokens:                     200000,
+		StrictFirstRequestBalanceThreshold: threshold,
+		SoftMaxOutputTokens:                softMaxOutput,
+	}
+	svc := service.NewBillingCacheService(cache, nil, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(svc.Stop)
+	return mr, cache, svc
+}
+
+// 验证低余额（< $10）严格模式：第一笔请求估算超额时直接拒绝（彻底堵死 $0.2 放行 $8.064 穿仓）。
+func TestInflightReservation_StrictTierRejectsFirstOverdraftRequest(t *testing.T) {
+	_, cache, svc := newStrictInflightTestEnv(t, 10.0, 16384)
+	ctx := context.Background()
+	user := &service.User{ID: 719}
+	require.NoError(t, cache.SetUserBalance(ctx, user.ID, 0.20))
+
+	// 即使没有任何其他在途请求，单笔估算 $8.064 也必须被直接拦截。
+	_, err := svc.ReserveInflight(ctx, user, nil, nil, 8.064)
+	require.ErrorIs(t, err, service.ErrInsufficientBalance)
+	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+
+	// 余额覆盖得了的小额请求（$0.08）正常放行，20 并发最多放行 2 笔（$0.16 <= $0.20）。
+	const n = 20
+	var admitted, rejected atomic.Int32
+	reservations := make(chan *service.InflightReservation, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			res, rerr := svc.ReserveInflight(ctx, user, nil, nil, 0.08)
+			if rerr != nil {
+				if !errors.Is(rerr, service.ErrInsufficientBalance) {
+					t.Errorf("unexpected error: %v", rerr)
+				}
+				rejected.Add(1)
+				return
+			}
+			admitted.Add(1)
+			reservations <- res
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(reservations)
+
+	require.Equal(t, int32(2), admitted.Load())
+	require.Equal(t, int32(n-2), rejected.Load())
+	require.Equal(t, int64(2), inflightCount(t, cache, user.ID))
+	for res := range reservations {
+		res.HandlerDone()
+	}
+	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+}
+
+// 验证低余额严格模式下 Redis 预留不可用时 fail-closed，高余额大客户保持 fail-open。
+func TestInflightReservation_StrictTierFailsClosedOnRedisError(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	up := &billingCache{rdb: rdb}
+	ctx := context.Background()
+	require.NoError(t, up.SetUserBalance(ctx, 720, 0.20))
+	require.NoError(t, up.SetUserBalance(ctx, 722, 50.0))
+
+	downMR := miniredis.RunT(t)
+	downRDB := redis.NewClient(&redis.Options{Addr: downMR.Addr(), MaxRetries: -1, DialTimeout: 100 * time.Millisecond})
+	t.Cleanup(func() { _ = downRDB.Close() })
+	downMR.Close()
+
+	cfg := &config.Config{}
+	cfg.Billing.InflightReservation = config.InflightReservationConfig{
+		Enabled:                            true,
+		TTLSeconds:                         60,
+		StrictFirstRequestBalanceThreshold: 10.0,
+		SoftMaxOutputTokens:                16384,
+	}
+	svc := service.NewBillingCacheService(&downReserveCache{BillingCache: up, down: &billingCache{rdb: downRDB}}, nil, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(svc.Stop)
+
+	// 低余额用户（$0.20 < $10）执行预留遇 Redis 故障 → fail-closed
+	_, err := svc.ReserveInflight(ctx, &service.User{ID: 720}, nil, nil, 0.10)
+	require.ErrorIs(t, err, service.ErrBillingServiceUnavailable)
+
+	// 高余额大客户（$50 >= $10）执行预留遇 Redis 故障 → 保持 fail-open，不误杀正常大户
+	res, err := svc.ReserveInflight(ctx, &service.User{ID: 722}, nil, nil, 1.0)
+	require.NoError(t, err)
+	require.Nil(t, res)
+}
+
+// 验证大客户（余额 >= $10）并发预留仍有效：$10.01 并发 10 个各花 $3 最多放行 3 笔。
+func TestInflightReservation_HighBalanceTierStillCapsConcurrency(t *testing.T) {
+	_, cache, svc := newStrictInflightTestEnv(t, 10.0, 16384)
+	ctx := context.Background()
+	user := &service.User{ID: 721}
+	require.NoError(t, cache.SetUserBalance(ctx, user.ID, 10.01))
+
+	tier, err := svc.ResolveInflightBalanceTier(ctx, user, nil, nil)
+	require.NoError(t, err)
+	require.True(t, tier.Active)
+	require.False(t, tier.StrictMode)
+	require.Equal(t, 16384, tier.SoftMaxOutputTokens)
+
+	const n = 10
+	var admitted atomic.Int32
+	reservations := make(chan *service.InflightReservation, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			res, rerr := svc.ReserveInflightWithBalance(ctx, user, nil, nil, 3.0, tier.Balance)
+			if rerr == nil && res != nil {
+				admitted.Add(1)
+				reservations <- res
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(reservations)
+
+	require.Equal(t, int32(3), admitted.Load())
+	for res := range reservations {
+		res.HandlerDone()
+	}
+	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+}
+
+// 验证单机 Redis Lua 原子读取最新余额，消除“B 先读旧余额 → A 结算扣款释放 → B 拿旧余额进 Lua”的 TOCTOU 窗口。
+func TestInflightReservation_LuaReadsLiveBalancePreventingStaleTOCTOU(t *testing.T) {
+	_, cache, svc := newStrictInflightTestEnv(t, 10.0, 16384)
+	ctx := context.Background()
+	user := &service.User{ID: 723}
+
+	// 场景 1：模拟请求 B 拿旧余额 $0.20 进 Lua 预留 $0.16，但此时 Redis 实际余额已被并发结算扣成 $0.12。
+	require.NoError(t, cache.SetUserBalance(ctx, user.ID, 0.12))
+	_, err := svc.ReserveInflightWithBalance(ctx, user, nil, nil, 0.16, 0.20)
+	require.ErrorIs(t, err, service.ErrInsufficientBalance, "Lua 必须以 Redis 实时余额 $0.12 裁决并拒绝 $0.16")
+	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+
+	// 场景 2：模拟请求 B 估算前看到高余额 $12.00（软上限估算 $0.98，完整严格估算 $7.68），
+	// 但进 Lua 时并发结算已把 Redis 实时余额扣成 $4.32（跌破 $10 阈值）。
+	// Lua 必须自动升级为严格模式并同步将比对金额从 $0.98 切换为 $7.68，判定 $4.32 < $7.68 直接拒绝。
+	require.NoError(t, cache.SetUserBalance(ctx, user.ID, 4.32))
+	allowed, _, err := cache.ReserveInflightBalanceStrict(ctx, user.ID, "req-drop-reject", 0.98, 12.00, time.Minute, false, 10.0, 7.68)
+	require.NoError(t, err)
+	require.False(t, allowed, "实时余额跌破阈值后必须按完整严格估算额 $7.68 校验并拒绝")
+	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+
+	// 场景 3：若实时余额跌破阈值变为 $8.00（仍能覆盖完整严格估算 $7.68），放行且 Redis 登记金额必须为 $7.68 而非 $0.98。
+	require.NoError(t, cache.SetUserBalance(ctx, user.ID, 8.00))
+	allowed, _, err = cache.ReserveInflightBalanceStrict(ctx, user.ID, "req-drop-admit", 0.98, 12.00, time.Minute, false, 10.0, 7.68)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	_, hkey := billingInflightKeys(user.ID)
+	storedAmt, err := cache.rdb.HGet(ctx, hkey, "req-drop-admit").Float64()
+	require.NoError(t, err)
+	require.InDelta(t, 7.68, storedAmt, 1e-6, "跨阈值升级后登记在途金额必须切换为完整严格估算额")
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, user.ID, "req-drop-admit"))
 }

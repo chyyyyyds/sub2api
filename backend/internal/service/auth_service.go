@@ -43,7 +43,8 @@ var (
 		"EMAIL_DOMAIN_REGISTRATION_LIMIT",
 		"this email domain cannot register another account; use a mainstream email or contact support to add the enterprise domain",
 	)
-	ErrRegDisabled             = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
+	ErrRegDisabled                = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
+	ErrRegistrationQuotaExhausted = infraerrors.Forbidden("REGISTRATION_QUOTA_EXHAUSTED", "registration quota is exhausted")
 	ErrServiceUnavailable      = infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
 	ErrInvitationCodeRequired  = infraerrors.BadRequest("INVITATION_CODE_REQUIRED", "invitation code is required")
 	ErrInvitationCodeInvalid   = infraerrors.BadRequest("INVITATION_CODE_INVALID", "invalid or used invitation code")
@@ -166,6 +167,9 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		return "", nil, ErrRegDisabled
 	}
+	if err := s.validateRegistrationQuota(ctx); err != nil {
+		return "", nil, err
+	}
 
 	// 防止用户注册 LinuxDo OAuth 合成邮箱，避免第三方登录与本地账号发生碰撞。
 	if isReservedEmail(email) {
@@ -253,6 +257,8 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 			return "", nil, ErrEmailExists
 		case errors.Is(err, ErrEmailDomainRegistrationLimit):
 			return "", nil, ErrEmailDomainRegistrationLimit
+		case errors.Is(err, ErrRegistrationQuotaExhausted):
+			return "", nil, ErrRegistrationQuotaExhausted
 		case errors.Is(err, ErrInvitationCodeInvalid):
 			return "", nil, ErrInvitationCodeInvalid
 		default:
@@ -311,6 +317,9 @@ func (s *AuthService) SendVerifyCode(ctx context.Context, email string, locale .
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		return ErrRegDisabled
 	}
+	if err := s.validateRegistrationQuota(ctx); err != nil {
+		return err
+	}
 
 	if isReservedEmail(email) {
 		return ErrEmailReserved
@@ -350,6 +359,9 @@ func (s *AuthService) SendVerifyCodeAsync(ctx context.Context, email string, loc
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Registration is disabled")
 		return nil, ErrRegDisabled
+	}
+	if err := s.validateRegistrationQuota(ctx); err != nil {
+		return nil, err
 	}
 
 	if isReservedEmail(email) {
@@ -591,6 +603,9 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 			if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 				return "", nil, ErrRegDisabled
 			}
+			if err := s.validateRegistrationQuota(ctx); err != nil {
+				return "", nil, err
+			}
 
 			randomPassword, err := randomHexString(32)
 			if err != nil {
@@ -621,14 +636,18 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 				SignupSource: signupSource,
 			}
 
-			if err := s.userRepo.Create(ctx, newUser); err != nil {
+			if err := s.runWithRegistrationQuotaTx(ctx, func(execCtx context.Context) error {
+				return s.userRepo.Create(execCtx, newUser)
+			}); err != nil {
 				if errors.Is(err, ErrEmailExists) {
-					// 并发场景：GetByEmail 与 Create 之间用户被创建。
+					// 并发场景：GetByEmail 与 Create 之间用户被创建（事务已回滚，未扣减名额）。
 					user, err = s.userRepo.GetByEmail(ctx, email)
 					if err != nil {
 						logger.LegacyPrintf("service.auth", "[Auth] Database error getting user after conflict: %v", err)
 						return "", nil, ErrServiceUnavailable
 					}
+				} else if errors.Is(err, ErrRegistrationQuotaExhausted) {
+					return "", nil, ErrRegistrationQuotaExhausted
 				} else {
 					logger.LegacyPrintf("service.auth", "[Auth] Database error creating oauth user: %v", err)
 					return "", nil, ErrServiceUnavailable
@@ -720,6 +739,9 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 			if s.settingService == nil || (!s.settingService.IsRegistrationEnabled(ctx) && !s.canBypassRegistrationDisabledForOAuth(ctx, signupSource)) {
 				return nil, nil, ErrRegDisabled
 			}
+			if err := s.validateRegistrationQuota(ctx); err != nil {
+				return nil, nil, err
+			}
 
 			// 检查是否需要邀请码
 			var invitationRedeemCode *RedeemCode
@@ -770,7 +792,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 				SignupSource: signupSource,
 			}
 
-			if s.entClient != nil && invitationRedeemCode != nil {
+			if s.entClient != nil && (invitationRedeemCode != nil || s.isRegistrationQuotaEnabled(ctx)) {
 				tx, err := s.entClient.Tx(ctx)
 				if err != nil {
 					logger.LegacyPrintf("service.auth", "[Auth] Failed to begin transaction for oauth registration: %v", err)
@@ -791,8 +813,14 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 						return nil, nil, ErrServiceUnavailable
 					}
 				} else {
-					if err := s.redeemRepo.Use(txCtx, invitationRedeemCode.ID, newUser.ID); err != nil {
-						return nil, nil, ErrInvitationCodeInvalid
+					if invitationRedeemCode != nil {
+						if err := s.redeemRepo.Use(txCtx, invitationRedeemCode.ID, newUser.ID); err != nil {
+							return nil, nil, ErrInvitationCodeInvalid
+						}
+					}
+					// 全局注册名额限制开启时，在同一事务内原子扣减 1 个剩余名额；不足则回滚建号。
+					if err := s.consumeRegistrationQuota(txCtx); err != nil {
+						return nil, nil, err
 					}
 					if err := tx.Commit(); err != nil {
 						logger.LegacyPrintf("service.auth", "[Auth] Failed to commit oauth registration transaction: %v", err)
@@ -807,13 +835,17 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 					s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
 				}
 			} else {
-				if err := s.userRepo.Create(ctx, newUser); err != nil {
+				if err := s.runWithRegistrationQuotaTx(ctx, func(execCtx context.Context) error {
+					return s.userRepo.Create(execCtx, newUser)
+				}); err != nil {
 					if errors.Is(err, ErrEmailExists) {
 						user, err = s.userRepo.GetByEmail(ctx, email)
 						if err != nil {
 							logger.LegacyPrintf("service.auth", "[Auth] Database error getting user after conflict: %v", err)
 							return nil, nil, ErrServiceUnavailable
 						}
+					} else if errors.Is(err, ErrRegistrationQuotaExhausted) {
+						return nil, nil, ErrRegistrationQuotaExhausted
 					} else {
 						logger.LegacyPrintf("service.auth", "[Auth] Database error creating oauth user: %v", err)
 						return nil, nil, ErrServiceUnavailable
@@ -1285,28 +1317,97 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 //
 // 无邀请码时保持原单次创建路径（不开事务）；entClient 缺失的异常配置下退化为顺序执行，
 // 并发正确性仍由 Use 的条件更新兜底（可能产生孤儿用户，但不会放行第二个注册）。
+// isRegistrationQuotaEnabled 返回全局剩余注册名额限制是否开启。
+func (s *AuthService) isRegistrationQuotaEnabled(ctx context.Context) bool {
+	return s != nil && s.settingService != nil && s.settingService.IsRegistrationQuotaEnabled(ctx)
+}
+
+// validateRegistrationQuota 在发验证码或建号前预检全局剩余注册名额；归零时直接拦截。
+func (s *AuthService) validateRegistrationQuota(ctx context.Context) error {
+	if s == nil || s.settingService == nil {
+		return nil
+	}
+	if !s.settingService.HasAvailableRegistrationQuota(ctx) {
+		return ErrRegistrationQuotaExhausted
+	}
+	return nil
+}
+
+// consumeRegistrationQuota 扣减 1 个全局剩余注册名额（未开启开关时为 no-op）。
+func (s *AuthService) consumeRegistrationQuota(ctx context.Context) error {
+	if !s.isRegistrationQuotaEnabled(ctx) {
+		return nil
+	}
+	if err := s.settingService.ConsumeRegistrationQuota(ctx); err != nil {
+		if errors.Is(err, ErrRegistrationQuotaExhausted) {
+			return ErrRegistrationQuotaExhausted
+		}
+		logger.LegacyPrintf("service.auth", "[Auth] Failed to consume registration quota: %v", err)
+		return ErrServiceUnavailable
+	}
+	return nil
+}
+
+// runWithRegistrationQuotaTx 在同一数据库事务内执行建号与全局注册名额扣减：
+//   - 未开启全局注册名额限制时直接执行 createFn；
+//   - 开启时在事务内先执行 createFn，成功后再原子扣减 1 个名额，任一步失败整体回滚（不烧名额、不产生孤儿账号）。
+func (s *AuthService) runWithRegistrationQuotaTx(ctx context.Context, createFn func(execCtx context.Context) error) error {
+	if !s.isRegistrationQuotaEnabled(ctx) {
+		return createFn(ctx)
+	}
+	if s.entClient == nil {
+		if err := createFn(ctx); err != nil {
+			return err
+		}
+		return s.consumeRegistrationQuota(ctx)
+	}
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Failed to start registration quota transaction: %v", err)
+		return ErrServiceUnavailable
+	}
+	defer func() { _ = tx.Rollback() }()
+	execCtx := dbent.NewTxContext(ctx, tx)
+	if err := createFn(execCtx); err != nil {
+		return err
+	}
+	if err := s.consumeRegistrationQuota(execCtx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Failed to commit registration quota transaction: %v", err)
+		return ErrServiceUnavailable
+	}
+	return nil
+}
+
 func (s *AuthService) createUserAndClaimInvitation(ctx context.Context, user *User, invitation *RedeemCode) error {
+	quotaEnabled := s.isRegistrationQuotaEnabled(ctx)
 	commitUser := func(execCtx context.Context) error {
 		if err := s.createUserWithRegistrationEmailGuard(execCtx, user); err != nil {
 			return err
 		}
-		if invitation == nil {
-			return nil
+		if invitation != nil {
+			// createUserWithRegistrationEmailGuard 会回填 user.ID（applyUserEntityToService），
+			// 直接以其原子占用邀请码；占用失败即整体回滚（含用户创建，见 user_repo.create
+			// 对外部事务的复用）。
+			if err := s.redeemRepo.Use(execCtx, invitation.ID, user.ID); err != nil {
+				// 并发下唯一的合法失败路径：另一个注册已占用该码
+				logger.LegacyPrintf("service.auth",
+					"[Auth] Rejected registration: invitation code %s already claimed (user_id=%d err=%v)",
+					invitation.Code, user.ID, err)
+				return ErrInvitationCodeInvalid
+			}
 		}
-		// createUserWithRegistrationEmailGuard 会回填 user.ID（applyUserEntityToService），
-		// 直接以其原子占用邀请码；占用失败即整体回滚（含用户创建，见 user_repo.create
-		// 对外部事务的复用）。
-		if err := s.redeemRepo.Use(execCtx, invitation.ID, user.ID); err != nil {
-			// 并发下唯一的合法失败路径：另一个注册已占用该码
-			logger.LegacyPrintf("service.auth",
-				"[Auth] Rejected registration: invitation code %s already claimed (user_id=%d err=%v)",
-				invitation.Code, user.ID, err)
-			return ErrInvitationCodeInvalid
+		if quotaEnabled {
+			if err := s.consumeRegistrationQuota(execCtx); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
 
-	if invitation == nil {
+	if invitation == nil && !quotaEnabled {
 		return commitUser(ctx)
 	}
 	if s.entClient == nil {

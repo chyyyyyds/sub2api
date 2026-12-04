@@ -165,6 +165,13 @@ export default {
         emailDomainQuota: '非白名单域名限量注册',
         emailDomainQuotaHint:
           '开启后，白名单非空时，其他可注册主域名各限注册一个账户；关闭时非白名单域名直接拒绝注册。白名单为空时本开关无效果',
+        registrationQuota: '限制全局剩余注册名额',
+        registrationQuotaHint:
+          '开启后，每成功注册 1 名新用户自动扣减 1 个名额，降至 0 后自动暂停新用户注册，管理员可随时手动补充名额',
+        registrationRemainingQuota: '当前剩余可注册名额',
+        registrationRemainingQuotaHint:
+          '支持设为 0（立即暂停注册）或任意正整数，默认初始值为 3',
+        registrationQuotaExhaustedBadge: '名额已用完（已暂停注册）',
         promoCode: '优惠码',
         promoCodeHint: '允许用户在注册时使用优惠码',
         invitationCode: '邀请码注册',

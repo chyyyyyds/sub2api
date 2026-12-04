@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,84 @@ func (s *SettingService) IsRegistrationEmailDomainQuotaEnabled(ctx context.Conte
 		return false
 	}
 	return value == "true"
+}
+
+// IsRegistrationQuotaEnabled 检查是否开启全局剩余注册名额限制（默认关闭）。
+func (s *SettingService) IsRegistrationQuotaEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return false
+	}
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyRegistrationQuotaEnabled)
+	if err != nil {
+		return false
+	}
+	return value == "true"
+}
+
+// GetRegistrationRemainingQuota 获取全局剩余可注册名额。
+// 配置缺失时返回默认值 3；配置损坏或解析失败时按 0 处理（安全兜底）。
+func (s *SettingService) GetRegistrationRemainingQuota(ctx context.Context) int {
+	if s == nil || s.settingRepo == nil {
+		return DefaultRegistrationRemainingQuota
+	}
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyRegistrationRemainingQuota)
+	if err != nil {
+		if errors.Is(err, ErrSettingNotFound) {
+			return DefaultRegistrationRemainingQuota
+		}
+		return 0
+	}
+	return parseRegistrationRemainingQuota(value)
+}
+
+// HasAvailableRegistrationQuota 检查当前是否仍有可用注册名额（未开启开关直接返回 true）。
+func (s *SettingService) HasAvailableRegistrationQuota(ctx context.Context) bool {
+	if !s.IsRegistrationQuotaEnabled(ctx) {
+		return true
+	}
+	return s.GetRegistrationRemainingQuota(ctx) > 0
+}
+
+// ConsumeRegistrationQuota 在开启全局注册名额限制时原子扣减 1 个剩余名额。
+// 生产仓储支持复用 Ent 外部事务（建号失败时自动回滚）；内存测试桩走退化读写路径。
+func (s *SettingService) ConsumeRegistrationQuota(ctx context.Context) error {
+	if !s.IsRegistrationQuotaEnabled(ctx) {
+		return nil
+	}
+	if s == nil || s.settingRepo == nil {
+		return ErrServiceUnavailable
+	}
+	if quotaRepo, ok := s.settingRepo.(RegistrationQuotaRepository); ok {
+		consumed, err := quotaRepo.ConsumeRegistrationQuota(ctx)
+		if err != nil {
+			return err
+		}
+		if !consumed {
+			return ErrRegistrationQuotaExhausted
+		}
+		return nil
+	}
+	remaining := s.GetRegistrationRemainingQuota(ctx)
+	if remaining <= 0 {
+		return ErrRegistrationQuotaExhausted
+	}
+	if err := s.settingRepo.Set(ctx, SettingKeyRegistrationRemainingQuota, strconv.Itoa(remaining-1)); err != nil {
+		return err
+	}
+	return nil
+}
+
+// parseRegistrationRemainingQuota 解析剩余注册名额配置值（空值回退默认 3，非法或负数归零）。
+func parseRegistrationRemainingQuota(raw string) int {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return DefaultRegistrationRemainingQuota
+	}
+	v, err := strconv.Atoi(trimmed)
+	if err != nil || v < 0 {
+		return 0
+	}
+	return v
 }
 
 // GetRegistrationEmailSuffixWhitelist returns normalized registration email suffix whitelist.
@@ -464,6 +543,48 @@ func (s *SettingService) GetTurnstileSecretKey(ctx context.Context) string {
 		return ""
 	}
 	return value
+}
+
+// GetTurnstileAllowedHostnames 从已配置的站点地址（api_base_url / frontend_url）提取允许的 Turnstile hostname 列表。
+// 若两者均未配置，返回空切片（调用方跳过 hostname 强校验，兼容本地开发与历史测试）。
+func (s *SettingService) GetTurnstileAllowedHostnames(ctx context.Context) []string {
+	if s == nil || s.settingRepo == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, 2)
+	var hosts []string
+	for _, key := range []string{SettingKeyAPIBaseURL, SettingKeyFrontendURL} {
+		raw, err := s.settingRepo.GetValue(ctx, key)
+		if err != nil {
+			continue
+		}
+		host := extractNormalizedHostname(raw)
+		if host == "" {
+			continue
+		}
+		if _, dup := seen[host]; dup {
+			continue
+		}
+		seen[host] = struct{}{}
+		hosts = append(hosts, host)
+	}
+	return hosts
+}
+
+// extractNormalizedHostname 从 URL 或纯域名中提取小写 hostname（去除协议、路径和端口）。
+func extractNormalizedHostname(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(u.Hostname()))
 }
 
 // TencentCaptchaConfig contains the credentials required by Tencent Cloud's

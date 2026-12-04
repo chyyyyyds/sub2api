@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -138,6 +139,9 @@ var (
 
 type billingCache struct {
 	rdb *redis.Client
+	// inflightBalanceCrossSlot 标记 Redis Cluster 下跨槽访问 billing:balance:{uid} 与
+	// billing:inflight:{uid} 触发 CROSSSLOT，命中后自动回退到 2-key 预留脚本。
+	inflightBalanceCrossSlot atomic.Bool
 }
 
 func NewBillingCache(rdb *redis.Client) service.BillingCache {

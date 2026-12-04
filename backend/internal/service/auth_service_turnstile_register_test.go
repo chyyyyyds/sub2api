@@ -98,3 +98,44 @@ func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyDisabled(t 
 	require.Equal(t, 1, verifier.called)
 	require.Equal(t, "turnstile-token", verifier.lastToken)
 }
+
+func TestTurnstileService_VerifyHostnameMatchesSiteURL(t *testing.T) {
+	cfg := &config.Config{}
+	settingService := NewSettingService(&settingRepoStub{values: map[string]string{
+		SettingKeyTurnstileEnabled:   "true",
+		SettingKeyTurnstileSecretKey: "secret",
+		SettingKeyAPIBaseURL:         "https://token.chyyds.com",
+	}}, cfg)
+
+	// 域名匹配（不区分大小写）应放行
+	okVerifier := &turnstileVerifierSpy{result: &TurnstileVerifyResponse{
+		Success:  true,
+		Hostname: "TOKEN.CHYYDS.COM",
+	}}
+	svc := NewTurnstileService(settingService, okVerifier)
+	require.NoError(t, svc.VerifyToken(context.Background(), "valid-token", "1.2.3.4"))
+
+	// 跨站域名不匹配应拒绝
+	mismatchVerifier := &turnstileVerifierSpy{result: &TurnstileVerifyResponse{
+		Success:  true,
+		Hostname: "other-site.example.com",
+	}}
+	svcMismatch := NewTurnstileService(settingService, mismatchVerifier)
+	require.ErrorIs(t, svcMismatch.VerifyToken(context.Background(), "foreign-token", "1.2.3.4"), ErrTurnstileVerificationFailed)
+
+	// 已配置站点域名但验证响应缺少 hostname 应拒绝
+	emptyHostVerifier := &turnstileVerifierSpy{result: &TurnstileVerifyResponse{
+		Success:  true,
+		Hostname: "",
+	}}
+	svcEmpty := NewTurnstileService(settingService, emptyHostVerifier)
+	require.ErrorIs(t, svcEmpty.VerifyToken(context.Background(), "empty-host-token", "1.2.3.4"), ErrTurnstileVerificationFailed)
+
+	// 未配置站点 URL 时跳过 hostname 检查，兼容旧测试与本地环境
+	noURLSetting := NewSettingService(&settingRepoStub{values: map[string]string{
+		SettingKeyTurnstileEnabled:   "true",
+		SettingKeyTurnstileSecretKey: "secret",
+	}}, cfg)
+	svcNoURL := NewTurnstileService(noURLSetting, emptyHostVerifier)
+	require.NoError(t, svcNoURL.VerifyToken(context.Background(), "legacy-token", "1.2.3.4"))
+}

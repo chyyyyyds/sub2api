@@ -106,6 +106,11 @@ type SettingRepository interface {
 	Delete(ctx context.Context, key string) error
 }
 
+// RegistrationQuotaRepository 提供全局注册剩余名额的数据库行锁原子扣减能力（可选，由 settingRepository 实现）。
+type RegistrationQuotaRepository interface {
+	ConsumeRegistrationQuota(ctx context.Context) (bool, error)
+}
+
 // DefaultSubscriptionGroupReader validates group references used by default subscriptions.
 type DefaultSubscriptionGroupReader interface {
 	GetByID(ctx context.Context, id int64) (*Group, error)

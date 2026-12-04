@@ -97,6 +97,19 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		return
 	}
 
+	// 余额模式在途预留：防止低余额账号通过 Live 建连并发透支。
+	inflightRelease, inflightErr := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, liveInflightEstimate(model, request.Session))
+	if inflightErr != nil {
+		reqLog.Info("openai.live_inflight_reservation_rejected", zap.Error(inflightErr))
+		status, code, message, retryAfter := billingErrorDetails(inflightErr)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.errorResponse(c, status, code, message)
+		return
+	}
+	defer inflightRelease()
+
 	userRelease, acquired, err := h.concurrencyHelper.TryAcquireUserSlot(
 		c.Request.Context(),
 		subject.UserID,
