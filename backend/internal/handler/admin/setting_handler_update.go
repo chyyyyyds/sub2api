@@ -27,6 +27,10 @@ type UpdateSettingsRequest struct {
 	EmailVerifyEnabled                  bool                         `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist    []string                     `json:"registration_email_suffix_whitelist"`
 	RegistrationEmailDomainQuotaEnabled *bool                        `json:"registration_email_domain_quota_enabled"` // 非白名单域名限量注册开关（省略=保持现值）
+	// RegistrationQuotaEnabled 是否开启全局剩余注册名额限制（省略=保持现值；Swagger: registration_quota_enabled）
+	RegistrationQuotaEnabled *bool `json:"registration_quota_enabled" example:"false"`
+	// RegistrationRemainingQuota 全局剩余可注册名额，必须为非负整数（省略=保持现值；Swagger: registration_remaining_quota）
+	RegistrationRemainingQuota *int `json:"registration_remaining_quota" minimum:"0" example:"3"`
 	PromoCodeEnabled                    bool                         `json:"promo_code_enabled"`
 	PasswordResetEnabled                bool                         `json:"password_reset_enabled"`
 	FrontendURL                         string                       `json:"frontend_url"`
@@ -532,6 +536,18 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	registrationEmailDomainQuotaEnabled := previousSettings.RegistrationEmailDomainQuotaEnabled
 	if req.RegistrationEmailDomainQuotaEnabled != nil {
 		registrationEmailDomainQuotaEnabled = *req.RegistrationEmailDomainQuotaEnabled
+	}
+	registrationQuotaEnabled := previousSettings.RegistrationQuotaEnabled
+	if req.RegistrationQuotaEnabled != nil {
+		registrationQuotaEnabled = *req.RegistrationQuotaEnabled
+	}
+	registrationRemainingQuota := previousSettings.RegistrationRemainingQuota
+	if req.RegistrationRemainingQuota != nil {
+		if *req.RegistrationRemainingQuota < 0 {
+			response.BadRequest(c, "registration_remaining_quota must be non-negative")
+			return
+		}
+		registrationRemainingQuota = *req.RegistrationRemainingQuota
 	}
 	if passkeyEnabled {
 		configured, _, _ := h.settingService.PasskeyConfiguration()
@@ -1530,6 +1546,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		EmailVerifyEnabled:                  req.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:    req.RegistrationEmailSuffixWhitelist,
 		RegistrationEmailDomainQuotaEnabled: registrationEmailDomainQuotaEnabled,
+		RegistrationQuotaEnabled:            registrationQuotaEnabled,
+		RegistrationRemainingQuota:          registrationRemainingQuota,
 		PromoCodeEnabled:                    req.PromoCodeEnabled,
 		PasswordResetEnabled:                req.PasswordResetEnabled,
 		FrontendURL:                         req.FrontendURL,
@@ -2195,6 +2213,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		EmailVerifyEnabled:                                     updatedSettings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:                       updatedSettings.RegistrationEmailSuffixWhitelist,
 		RegistrationEmailDomainQuotaEnabled:                    updatedSettings.RegistrationEmailDomainQuotaEnabled,
+		RegistrationQuotaEnabled:                               updatedSettings.RegistrationQuotaEnabled,
+		RegistrationRemainingQuota:                             updatedSettings.RegistrationRemainingQuota,
 		PromoCodeEnabled:                                       updatedSettings.PromoCodeEnabled,
 		PasswordResetEnabled:                                   updatedSettings.PasswordResetEnabled,
 		FrontendURL:                                            updatedSettings.FrontendURL,

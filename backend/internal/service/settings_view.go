@@ -16,6 +16,8 @@ type SystemSettings struct {
 	EmailVerifyEnabled                  bool
 	RegistrationEmailSuffixWhitelist    []string
 	RegistrationEmailDomainQuotaEnabled bool // 白名单非空时放行非白名单域名限量注册（默认关闭）
+	RegistrationQuotaEnabled            bool // 是否开启全局剩余注册名额限制（默认关闭）
+	RegistrationRemainingQuota          int  // 全局剩余可注册名额（默认 3，注册 1 人减 1，归零禁止注册）
 	PromoCodeEnabled                    bool
 	PasswordResetEnabled                bool
 	FrontendURL                         string
@@ -332,6 +334,8 @@ type PublicSettings struct {
 	ForceEmailOnThirdPartySignup        bool
 	RegistrationEmailSuffixWhitelist    []string
 	RegistrationEmailDomainQuotaEnabled bool
+	RegistrationQuotaEnabled            bool // 是否开启全局剩余注册名额限制
+	RegistrationRemainingQuota          int  // 全局剩余可注册名额
 	PromoCodeEnabled                    bool
 	PasswordResetEnabled                bool
 	InvitationCodeEnabled               bool

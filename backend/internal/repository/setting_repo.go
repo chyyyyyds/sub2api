@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/ent"
@@ -145,4 +147,73 @@ func (r *settingRepository) GetAll(ctx context.Context) (map[string]string, erro
 func (r *settingRepository) Delete(ctx context.Context, key string) error {
 	_, err := r.client.Setting.Delete().Where(setting.KeyEQ(key)).Exec(ctx)
 	return err
+}
+
+// ConsumeRegistrationQuota 在数据库事务中加行锁原子扣减 1 个全局剩余注册名额。
+// 若调用方已开启 Ent 事务（ent.TxFromContext），直接复用外部事务，保证与用户创建同提交或同回滚；
+// 扣减成功返回 (true, nil)，剩余名额为 0 或非法值返回 (false, nil)。
+func (r *settingRepository) ConsumeRegistrationQuota(ctx context.Context) (bool, error) {
+	if r == nil || r.client == nil {
+		return false, errors.New("setting repository client is nil")
+	}
+
+	contextTx := ent.TxFromContext(ctx)
+	client := r.client
+	var ownTx *ent.Tx
+	if contextTx != nil {
+		client = contextTx.Client()
+	} else {
+		tx, err := r.client.Tx(ctx)
+		if err != nil {
+			return false, err
+		}
+		ownTx = tx
+		defer func() {
+			if ownTx != nil {
+				_ = ownTx.Rollback()
+			}
+		}()
+		client = tx.Client()
+	}
+
+	now := time.Now()
+	// 首次使用时先确保配置行存在（ON CONFLICT DO NOTHING 不覆盖管理员已配置的数值），再走 FOR UPDATE 行锁。
+	// PostgreSQL 下记录已存在时 ON CONFLICT DO NOTHING RETURNING id 不返回行，Ent 会返回 sql.ErrNoRows，属于正常命中冲突，需忽略。
+	if err := client.Setting.Create().
+		SetKey(service.SettingKeyRegistrationRemainingQuota).
+		SetValue(strconv.Itoa(service.DefaultRegistrationRemainingQuota)).
+		SetUpdatedAt(now).
+		OnConflictColumns(setting.FieldKey).
+		DoNothing().
+		Exec(ctx); err != nil && !isSQLNoRowsError(err) {
+		return false, err
+	}
+
+	row, err := client.Setting.Query().
+		Where(setting.KeyEQ(service.SettingKeyRegistrationRemainingQuota)).
+		ForUpdate().
+		Only(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	remaining, err := strconv.Atoi(strings.TrimSpace(row.Value))
+	if err != nil || remaining <= 0 {
+		return false, nil
+	}
+
+	if err := client.Setting.UpdateOneID(row.ID).
+		SetValue(strconv.Itoa(remaining - 1)).
+		SetUpdatedAt(now).
+		Exec(ctx); err != nil {
+		return false, err
+	}
+
+	if ownTx != nil {
+		if err := ownTx.Commit(); err != nil {
+			return false, err
+		}
+		ownTx = nil
+	}
+	return true, nil
 }

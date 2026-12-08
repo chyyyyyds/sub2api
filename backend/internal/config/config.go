@@ -1025,6 +1025,17 @@ type InflightReservationConfig struct {
 	// FailClosedOnUnpriced 无法为请求估算费用（模型/分组/渠道均无定价）时是否拒绝请求。
 	// 默认 false：放行且不预留（fail-open，节流告警日志）。
 	FailClosedOnUnpriced bool `mapstructure:"fail_closed_on_unpriced"`
+	// StrictFirstRequestBalanceThreshold 严格首笔防透支余额阈值（USD）。
+	// 当用户余额严格小于该阈值时（默认 10.0）：
+	//   - 取消“第一笔在途请求豁免”，单笔请求也必须满足 余额 - 在途预留 >= 估算费用；
+	//   - 读取余额或执行 Redis 预留失败时 fail-closed，避免异常时退回无保护放行；
+	//   - 不套用 SoftMaxOutputTokens 软上限，按完整 max_tokens 估算防单笔打穿。
+	// 设为 0 表示关闭分层严格模式（保持旧行为）。
+	StrictFirstRequestBalanceThreshold float64 `mapstructure:"strict_first_request_balance_threshold"`
+	// SoftMaxOutputTokens 余额达到或超过 StrictFirstRequestBalanceThreshold（大客户区间）时，
+	// 估算输出 token 的软上限（默认 16384）。用于避免客户端默认传超大 max_tokens（如 64k/128k）
+	// 导致正常付费大客户并发被过度占用而误报余额不足；0 表示不启用软上限。
+	SoftMaxOutputTokens int `mapstructure:"soft_max_output_tokens"`
 }
 
 type CircuitBreakerConfig struct {
@@ -2269,6 +2280,8 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.max_input_tokens", 200000)
 	viper.SetDefault("billing.inflight_reservation.max_reservation_usd", 0)
 	viper.SetDefault("billing.inflight_reservation.fail_closed_on_unpriced", false)
+	viper.SetDefault("billing.inflight_reservation.strict_first_request_balance_threshold", 10.0)
+	viper.SetDefault("billing.inflight_reservation.soft_max_output_tokens", 16384)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -3268,7 +3281,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Billing.InflightReservation.TTLSeconds < 0 || c.Billing.InflightReservation.DefaultMaxTokens < 0 ||
 		c.Billing.InflightReservation.MaxOutputTokens < 0 || c.Billing.InflightReservation.MaxInputTokens < 0 ||
-		c.Billing.InflightReservation.MaxReservationUSD < 0 {
+		c.Billing.InflightReservation.MaxReservationUSD < 0 ||
+		c.Billing.InflightReservation.StrictFirstRequestBalanceThreshold < 0 ||
+		c.Billing.InflightReservation.SoftMaxOutputTokens < 0 {
 		return fmt.Errorf("billing.inflight_reservation values must be non-negative")
 	}
 	if c.Database.MaxOpenConns <= 0 {

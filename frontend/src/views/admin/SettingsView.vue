@@ -1515,6 +1515,65 @@
               <!-- Exact Email Blacklist -->
               <RegistrationEmailBlacklistEditor />
 
+              <!-- Global Remaining Registration Quota -->
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <label class="font-medium text-gray-900 dark:text-white">{{
+                      t("admin.settings.registration.registrationQuota")
+                    }}</label>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                      {{
+                        t("admin.settings.registration.registrationQuotaHint")
+                      }}
+                    </p>
+                  </div>
+                  <Toggle v-model="form.registration_quota_enabled" />
+                </div>
+                <div
+                  v-if="form.registration_quota_enabled"
+                  class="mt-3 flex flex-col gap-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-700/50 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <label
+                        class="text-sm font-medium text-gray-800 dark:text-gray-200"
+                      >
+                        {{
+                          t(
+                            "admin.settings.registration.registrationRemainingQuota",
+                          )
+                        }}
+                      </label>
+                      <span
+                        v-if="(Number(form.registration_remaining_quota) || 0) <= 0"
+                        class="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                      >
+                        {{
+                          t(
+                            "admin.settings.registration.registrationQuotaExhaustedBadge",
+                          )
+                        }}
+                      </span>
+                    </div>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                      {{
+                        t(
+                          "admin.settings.registration.registrationRemainingQuotaHint",
+                        )
+                      }}
+                    </p>
+                  </div>
+                  <input
+                    v-model.number="form.registration_remaining_quota"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="input w-28 text-center font-mono"
+                  />
+                </div>
+              </div>
+
               <!-- Promo Code -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -9745,6 +9804,8 @@ const form = reactive<SettingsForm>({
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
   registration_email_domain_quota_enabled: false,
+  registration_quota_enabled: false,
+  registration_remaining_quota: 3,
   promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
@@ -11451,6 +11512,11 @@ async function saveSettings() {
         ),
       registration_email_domain_quota_enabled:
         form.registration_email_domain_quota_enabled,
+      registration_quota_enabled: form.registration_quota_enabled,
+      registration_remaining_quota: Math.max(
+        0,
+        Math.floor(Number(form.registration_remaining_quota) || 0),
+      ),
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,

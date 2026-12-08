@@ -200,6 +200,13 @@ export default {
           discardConfirm: 'Discard',
           discardCancel: 'Keep Editing',
         },
+        registrationQuota: 'Limit Remaining Registration Slots',
+        registrationQuotaHint:
+          'When enabled, each newly registered user decrements the remaining slots by 1. Registration stops automatically at 0 until an admin replenishes the quota',
+        registrationRemainingQuota: 'Remaining Registration Slots',
+        registrationRemainingQuotaHint:
+          'Set to 0 to pause new registrations immediately, or any positive integer (default: 3)',
+        registrationQuotaExhaustedBadge: 'Exhausted (registration paused)',
         promoCode: 'Promo Code',
         promoCodeHint: 'Allow users to use promo codes during registration',
         invitationCode: 'Invitation Code Registration',

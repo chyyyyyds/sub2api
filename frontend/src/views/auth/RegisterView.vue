@@ -11,9 +11,9 @@
         </p>
       </div>
 
-      <!-- Registration Disabled Message -->
+      <!-- Registration Disabled or Quota Exhausted Message -->
       <div
-        v-if="!registrationEnabled && settingsLoaded"
+        v-if="(!registrationEnabled || registrationQuotaExhausted) && settingsLoaded"
         class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-900/20"
       >
         <div class="flex items-start gap-3">
@@ -21,7 +21,11 @@
             <Icon name="exclamationCircle" size="md" class="text-amber-500" />
           </div>
           <p class="text-sm text-amber-700 dark:text-amber-400">
-            {{ t('auth.registrationDisabled') }}
+            {{
+              !registrationEnabled
+                ? t('auth.registrationDisabled')
+                : t('auth.registrationQuotaExhausted')
+            }}
           </p>
         </div>
       </div>
@@ -450,6 +454,8 @@ const googleOAuthEnabled = ref<boolean>(false)
 const registrationEmailSuffixWhitelist = ref<string[]>([])
 // 域名限量注册开关：开启时非白名单域名可注册 1 个账户（由后端判定），前端不做白名单预检。
 const emailDomainQuotaEnabled = ref<boolean>(false)
+// 全局剩余注册名额是否耗尽（开启开关且剩余名额 <= 0）
+const registrationQuotaExhausted = ref<boolean>(false)
 const loginAgreementEnabled = ref<boolean>(false)
 const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
 const loginAgreementUpdatedAt = ref<string>('')
@@ -588,6 +594,9 @@ onMounted(async () => {
       settings.registration_email_suffix_whitelist || []
     )
     emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
+    registrationQuotaExhausted.value =
+      settings.registration_quota_enabled === true &&
+      (settings.registration_remaining_quota ?? 0) <= 0
     applyLoginAgreementSettings(settings)
 
     // Read promo code from URL parameter only if promo code is enabled

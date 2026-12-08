@@ -32,6 +32,10 @@ type SystemSettings struct {
 	EmailVerifyEnabled                  bool                     `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist    []string                 `json:"registration_email_suffix_whitelist"`
 	RegistrationEmailDomainQuotaEnabled bool                     `json:"registration_email_domain_quota_enabled"`
+	// RegistrationQuotaEnabled 是否开启全局剩余注册名额限制（Swagger: registration_quota_enabled）
+	RegistrationQuotaEnabled bool `json:"registration_quota_enabled" example:"false"`
+	// RegistrationRemainingQuota 全局剩余可注册名额，每成功注册 1 人自动减 1，为 0 时禁止注册（Swagger: registration_remaining_quota）
+	RegistrationRemainingQuota int `json:"registration_remaining_quota" example:"3"`
 	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
 	PasswordResetEnabled                bool                     `json:"password_reset_enabled"`
 	FrontendURL                         string                   `json:"frontend_url"`
@@ -370,6 +374,10 @@ type PublicSettings struct {
 	ForceEmailOnThirdPartySignup        bool                     `json:"force_email_on_third_party_signup"`
 	RegistrationEmailSuffixWhitelist    []string                 `json:"registration_email_suffix_whitelist"`
 	RegistrationEmailDomainQuotaEnabled bool                     `json:"registration_email_domain_quota_enabled"`
+	// RegistrationQuotaEnabled 是否开启全局剩余注册名额限制（Swagger: registration_quota_enabled）
+	RegistrationQuotaEnabled bool `json:"registration_quota_enabled" example:"false"`
+	// RegistrationRemainingQuota 全局剩余可注册名额，每成功注册 1 人自动减 1，为 0 时禁止注册（Swagger: registration_remaining_quota）
+	RegistrationRemainingQuota int `json:"registration_remaining_quota" example:"3"`
 	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
 	PasswordResetEnabled                bool                     `json:"password_reset_enabled"`
 	InvitationCodeEnabled               bool                     `json:"invitation_code_enabled"`

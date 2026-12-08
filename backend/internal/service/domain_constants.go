@@ -241,6 +241,10 @@ const (
 	// 默认 false：非白名单域名直接拒绝（白名单严格模式）。
 	SettingKeyRegistrationEmailDomainQuotaEnabled = "registration_email_domain_quota_enabled"
 	SettingKeyRegistrationEmailBlacklist          = "registration_email_blacklist"     // 注册邮箱精确黑名单（JSON 数组，按收件箱身份匹配；不进 SystemSettings，由专用接口读写）
+	// 全局剩余注册名额控制：开启后每成功注册 1 名新用户自动扣减 1，归零后禁止新用户注册。
+	SettingKeyRegistrationQuotaEnabled   = "registration_quota_enabled"   // 是否开启全局剩余注册名额限制（默认关闭）
+	SettingKeyRegistrationRemainingQuota = "registration_remaining_quota" // 全局剩余可注册名额（非负整数，默认 3）
+	DefaultRegistrationRemainingQuota    = 3                              // 默认初始剩余可注册名额
 	SettingKeyPromoCodeEnabled                    = "promo_code_enabled"               // 是否启用优惠码功能
 	SettingKeyPasswordResetEnabled                = "password_reset_enabled"           // 是否启用忘记密码功能（需要先开启邮件验证）
 	SettingKeyFrontendURL                         = "frontend_url"                     // 前端基础URL，用于生成邮件中的重置密码链接

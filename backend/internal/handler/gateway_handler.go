@@ -292,7 +292,11 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.handleStreamingAwareError(c, status, code, message, streamStarted)
 		return
 	}
-	defer inflightRelease()
+	defer func() {
+		if inflightRelease != nil {
+			inflightRelease()
+		}
+	}()
 
 	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟）
 	parsedReq.GroupID = apiKey.GroupID
@@ -1253,6 +1257,23 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 							h.handleStreamingAwareError(c, status, code, message, streamStarted)
 							return
 						}
+						// 原分组请求已确定性失败（prompt too long），先释放旧预留，再按兜底分组倍率重新登记在途预留，
+						// 避免兜底分组倍率更高时绕过余额预留校验。
+						if inflightRelease != nil {
+							inflightRelease()
+							inflightRelease = inflightNoop
+						}
+						fallbackInflightRelease, inflightErr := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, fallbackAPIKey, nil, tokenInflightEstimate(reqModel, body))
+						if inflightErr != nil {
+							reqLog.Info("gateway.fallback_inflight_reservation_rejected", zap.Error(inflightErr))
+							status, code, message, retryAfter := billingErrorDetails(inflightErr)
+							if retryAfter > 0 {
+								c.Header("Retry-After", strconv.Itoa(retryAfter))
+							}
+							h.handleStreamingAwareError(c, status, code, message, streamStarted)
+							return
+						}
+						inflightRelease = fallbackInflightRelease
 						// 兜底重试按"直接请求兜底分组"处理：清除强制平台与原分组的 composite 路由/池上下文，允许按兜底分组调度
 						ctx := service.WithoutCompositeRouteContext(context.WithValue(c.Request.Context(), ctxkey.ForcePlatform, ""))
 						c.Request = c.Request.WithContext(ctx)

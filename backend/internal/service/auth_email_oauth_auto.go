@@ -162,6 +162,9 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 	if s.settingService.IsRegistrationEmailBlacklisted(ctx, email) {
 		return nil, ErrEmailBlocked
 	}
+	if err := s.validateRegistrationQuota(ctx); err != nil {
+		return nil, err
+	}
 	invitationRedeemCode, err := s.validateOAuthRegistrationInvitation(ctx, invitationCode)
 	if err != nil {
 		if errors.Is(err, ErrInvitationCodeRequired) {
@@ -194,13 +197,18 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 		Status:       StatusActive,
 		SignupSource: providerType,
 	}
-	if err := s.userRepo.Create(ctx, user); err != nil {
+	if err := s.runWithRegistrationQuotaTx(ctx, func(execCtx context.Context) error {
+		return s.userRepo.Create(execCtx, user)
+	}); err != nil {
 		if errors.Is(err, ErrEmailExists) {
 			existing, loadErr := s.userRepo.GetByEmail(ctx, email)
 			if loadErr != nil {
 				return nil, ErrServiceUnavailable
 			}
 			return existing, nil
+		}
+		if errors.Is(err, ErrRegistrationQuotaExhausted) {
+			return nil, ErrRegistrationQuotaExhausted
 		}
 		return nil, ErrServiceUnavailable
 	}

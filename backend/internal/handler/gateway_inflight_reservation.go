@@ -97,6 +97,18 @@ func tokenInflightEstimate(model string, body []byte) service.InflightEstimateRe
 	}
 }
 
+// liveInflightEstimate OpenAI Live 实时会话建连估算：按至少 1 分钟实时音频估算（无音频定价时回退模型 token 估算）。
+func liveInflightEstimate(model string, sessionBody []byte) service.InflightEstimateRequest {
+	return service.InflightEstimateRequest{
+		Model:      model,
+		BodyBytes:  len(sessionBody),
+		MaxTokens:  requestMaxOutputTokens(sessionBody),
+		Kind:       service.InflightEstimateAudio,
+		AudioMode:  "realtime",
+		AudioUnits: 1,
+	}
+}
+
 func inflightNoop() {}
 
 // reserveInflightBalance 在 CheckBillingEligibility 之后为余额模式请求登记在途预留。
@@ -141,14 +153,37 @@ func reserveInflightBalanceCtx(
 	if apiKey.Group != nil && apiKey.Group.IsSubscriptionType() && subscription != nil {
 		return ctx, inflightNoop, nil
 	}
-	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, req)
-	if !priced && billing.InflightReservationFailClosedOnUnpriced() {
+	// 先按余额判定本次预留分层（低余额严格防穿仓 vs 大客户软上限并发预留），并复用余额读结果。
+	tier, err := billing.ResolveInflightBalanceTier(ctx, apiKey.User, apiKey.Group, subscription)
+	if err != nil {
+		return ctx, inflightNoop, err
+	}
+	if !tier.Active {
+		return ctx, inflightNoop, nil
+	}
+	softReq := req
+	if tier.SoftMaxOutputTokens > 0 {
+		softReq.SoftMaxOutputTokens = tier.SoftMaxOutputTokens
+	}
+	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, softReq)
+	// 低余额严格区间（余额 < 阈值）遇到无法定价的模型时强制 fail-closed，
+	// 防止恶意低余额账号利用冷门/未定价别名绕过预留保护；大客户区间仍遵循 FailClosedOnUnpriced 配置。
+	if !priced && (tier.StrictMode || billing.InflightReservationFailClosedOnUnpriced()) {
 		return ctx, inflightNoop, service.ErrInsufficientBalance
 	}
 	if estimate <= 0 {
 		return ctx, inflightNoop, nil
 	}
-	res, err := billing.ReserveInflight(ctx, apiKey.User, apiKey.Group, subscription, estimate)
+	// 当高余额区间启用了输出软上限且请求可能超出软上限时，顺带计算无软上限的完整严格估算额 strictEstimate，
+	// 供预留阶段在余额瞬间跌破阈值时原子切换校验金额，闭合跨阈值并发窗口。
+	strictEstimate := estimate
+	if tier.SoftMaxOutputTokens > 0 && req.Kind == service.InflightEstimateToken && (req.MaxTokens <= 0 || req.MaxTokens > tier.SoftMaxOutputTokens) {
+		if fullEst, fullPriced := estimator.EstimateInflightReservation(ctx, apiKey, req); fullPriced && fullEst > strictEstimate {
+			strictEstimate = fullEst
+		}
+	}
+	// 不复用估算前读到的旧余额，紧贴进 Lua 前重新获取最新余额（单机 Redis 下 Lua 内部还会原子读取实时余额 key）。
+	res, err := billing.ReserveInflightWithStrictAmount(ctx, apiKey.User, apiKey.Group, subscription, estimate, strictEstimate)
 	if err != nil {
 		return ctx, inflightNoop, err
 	}

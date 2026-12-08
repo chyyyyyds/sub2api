@@ -170,6 +170,11 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	}
 	updates[SettingKeyRegistrationEmailSuffixWhitelist] = string(registrationEmailSuffixWhitelistJSON)
 	updates[SettingKeyRegistrationEmailDomainQuotaEnabled] = strconv.FormatBool(settings.RegistrationEmailDomainQuotaEnabled)
+	if settings.RegistrationRemainingQuota < 0 {
+		return nil, infraerrors.BadRequest("INVALID_REGISTRATION_REMAINING_QUOTA", "registration_remaining_quota must be non-negative")
+	}
+	updates[SettingKeyRegistrationQuotaEnabled] = strconv.FormatBool(settings.RegistrationQuotaEnabled)
+	updates[SettingKeyRegistrationRemainingQuota] = strconv.Itoa(settings.RegistrationRemainingQuota)
 	updates[SettingKeyPromoCodeEnabled] = strconv.FormatBool(settings.PromoCodeEnabled)
 	updates[SettingKeyPasswordResetEnabled] = strconv.FormatBool(settings.PasswordResetEnabled)
 	updates[SettingKeyFrontendURL] = settings.FrontendURL

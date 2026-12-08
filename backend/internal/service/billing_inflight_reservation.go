@@ -26,6 +26,13 @@ type InflightBalanceReservationCache interface {
 	ReleaseInflightBalance(ctx context.Context, userID int64, requestID string) error
 }
 
+// InflightBalanceStrictReservationCache 可选：支持严格首笔防透支校验与 Redis 内原子读取实时余额。
+// strictFirst 为 true（或 Redis 实时余额低于 strictThreshold）时取消第一笔在途请求豁免，
+// 并自动将比对与登记金额切换为更大的 strictAmount（防止高余额估算后瞬间跌破阈值仍按软上限放行）。
+type InflightBalanceStrictReservationCache interface {
+	ReserveInflightBalanceStrict(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration, strictFirst bool, strictThreshold, strictAmount float64) (bool, float64, error)
+}
+
 // InflightScopeReservationCache 订阅 / API Key 维度在途预留的缓存能力（可选），用于扣费前即可确定金额的费用；
 // 未实现时这两个维度不登记预留（fail-open），准入仍按库中用量校验。
 type InflightScopeReservationCache interface {
@@ -233,6 +240,56 @@ func (s *BillingCacheService) InflightReservationFailClosedOnUnpriced() bool {
 	return ok && cfg.FailClosedOnUnpriced
 }
 
+// InflightBalanceTier 描述本次余额模式预留所处的分层状态。
+type InflightBalanceTier struct {
+	// Active 为 false 表示本次无需执行余额预留（开关关闭 / 订阅模式 / 缓存未实现）。
+	Active bool
+	// Balance 本次读取到的用户可用余额（复用给后续预留，避免重复读 Redis）。
+	Balance float64
+	// StrictMode 为 true 表示余额低于 StrictFirstRequestBalanceThreshold，启用严格首笔防透支与 fail-closed。
+	StrictMode bool
+	// SoftMaxOutputTokens 大客户区间（!StrictMode 且开启分层）估算输出 token 的软上限；0 表示不封顶。
+	SoftMaxOutputTokens int
+}
+
+// ResolveInflightBalanceTier 在估算请求费用前判定用户所属的预留分层。
+// 当启用 StrictFirstRequestBalanceThreshold 且余额读取失败时，按 fail-closed 返回 ErrBillingServiceUnavailable。
+func (s *BillingCacheService) ResolveInflightBalanceTier(ctx context.Context, user *User, group *Group, subscription *UserSubscription) (InflightBalanceTier, error) {
+	cfg, ok := s.inflightReservationConfig()
+	if !ok || user == nil {
+		return InflightBalanceTier{}, nil
+	}
+	if group != nil && group.IsSubscriptionType() && subscription != nil {
+		return InflightBalanceTier{}, nil
+	}
+	if rc, ok := s.cache.(InflightBalanceReservationCache); !ok || rc == nil {
+		return InflightBalanceTier{}, nil
+	}
+
+	balance, err := s.GetUserBalance(ctx, user.ID)
+	if err != nil {
+		// 开启分层严格防透支时，无法确认用户是否处于低余额高危区间，必须 fail-closed 拦截。
+		if cfg.StrictFirstRequestBalanceThreshold > 0 {
+			logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation balance read failed for user %d (fail-closed): %v", user.ID, err)
+			return InflightBalanceTier{}, ErrBillingServiceUnavailable.WithCause(err)
+		}
+		logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation balance read failed for user %d (fail-open): %v", user.ID, err)
+		return InflightBalanceTier{}, nil
+	}
+
+	strictMode := cfg.StrictFirstRequestBalanceThreshold > 0 && balance < cfg.StrictFirstRequestBalanceThreshold
+	softCap := 0
+	if !strictMode && cfg.StrictFirstRequestBalanceThreshold > 0 && cfg.SoftMaxOutputTokens > 0 {
+		softCap = cfg.SoftMaxOutputTokens
+	}
+	return InflightBalanceTier{
+		Active:              true,
+		Balance:             balance,
+		StrictMode:          strictMode,
+		SoftMaxOutputTokens: softCap,
+	}, nil
+}
+
 // ReserveInflightBalance 简化封装：返回释放函数，不续期、不做计费交接（预留最长存活 TTL）。
 func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (func(), error) {
 	r, err := s.reserveInflight(ctx, user, group, subscription, estimate, false, true)
@@ -250,11 +307,24 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 // 必须在 CheckBillingEligibility 通过后调用。返回的句柄可能为 nil（未预留）；
 // 调用方须在 handler 结束时调用 HandlerDone（nil 安全）。
 //
-// 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
-// 开关关闭 / 简易模式 / 订阅模式 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
-// 仅当 Redis 明确判定 缓存余额 - 在途合计 < estimate（且已有在途请求）时返回 ErrInsufficientBalance。
+// 分层策略：
+//   - 余额 < StrictFirstRequestBalanceThreshold：取消第一笔豁免，单笔超额直接返回 ErrInsufficientBalance，
+//     读取余额或 Redis 预留异常时 fail-closed 返回 ErrBillingServiceUnavailable；
+//   - 余额 >= StrictFirstRequestBalanceThreshold 或阈值为 0：保持原有并发预留与异常 fail-open 行为。
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
+}
+
+// ReserveInflightWithBalance 同 ReserveInflight，但复用已读取的用户余额以减少一次缓存读取。
+func (s *BillingCacheService) ReserveInflightWithBalance(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate, balance float64) (*InflightReservation, error) {
+	return s.reserveInflightWithResolvedBalance(ctx, user, group, subscription, estimate, estimate, true, true, true, balance)
+}
+
+// ReserveInflightWithStrictAmount 同 ReserveInflight，并携带完整严格估算额 strictEstimate。
+// 当高余额请求在估算后瞬间跌破严格阈值时，Lua 会原子升级为严格首笔模式并同步切换为 strictEstimate 校验，
+// 防止跨阈值并发窗口内以软上限低估金额放行。
+func (s *BillingCacheService) ReserveInflightWithStrictAmount(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate, strictEstimate float64) (*InflightReservation, error) {
+	return s.reserveInflightWithResolvedBalance(ctx, user, group, subscription, estimate, strictEstimate, true, true, false, 0)
 }
 
 // inflightSubscriptionScope / inflightAPIKeyScope 是订阅 / API Key 维度在途预留的 scope 名。
@@ -298,6 +368,10 @@ func (s *BillingCacheService) reserveInflightScope(ctx context.Context, res *Inf
 }
 
 func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64, renew, capped bool) (*InflightReservation, error) {
+	return s.reserveInflightWithResolvedBalance(ctx, user, group, subscription, estimate, estimate, renew, capped, false, 0)
+}
+
+func (s *BillingCacheService) reserveInflightWithResolvedBalance(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate, strictEstimate float64, renew, capped, hasBalance bool, resolvedBalance float64) (*InflightReservation, error) {
 	cfg, ok := s.inflightReservationConfig()
 	if !ok || user == nil {
 		return nil, nil
@@ -305,21 +379,37 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	if group != nil && group.IsSubscriptionType() && subscription != nil {
 		return nil, nil
 	}
-	if capped && cfg.MaxReservationUSD > 0 && estimate > cfg.MaxReservationUSD {
-		estimate = cfg.MaxReservationUSD
-	}
 	if estimate <= 0 || math.IsNaN(estimate) || math.IsInf(estimate, 0) {
 		return nil, nil
+	}
+	if strictEstimate < estimate || math.IsNaN(strictEstimate) || math.IsInf(strictEstimate, 0) {
+		strictEstimate = estimate
 	}
 	rc, ok := s.cache.(InflightBalanceReservationCache)
 	if !ok || rc == nil {
 		return nil, nil
 	}
 
-	balance, err := s.GetUserBalance(ctx, user.ID)
-	if err != nil {
-		logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation balance read failed for user %d (fail-open): %v", user.ID, err)
-		return nil, nil
+	balance := resolvedBalance
+	if !hasBalance {
+		var err error
+		balance, err = s.GetUserBalance(ctx, user.ID)
+		if err != nil {
+			if cfg.StrictFirstRequestBalanceThreshold > 0 {
+				logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation balance read failed for user %d (fail-closed): %v", user.ID, err)
+				return nil, ErrBillingServiceUnavailable.WithCause(err)
+			}
+			logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation balance read failed for user %d (fail-open): %v", user.ID, err)
+			return nil, nil
+		}
+	}
+
+	// 低余额严格模式：余额低于阈值时不封顶预留额、采用完整严格估算额、取消第一笔豁免、Redis 故障时 fail-closed。
+	strictMode := cfg.StrictFirstRequestBalanceThreshold > 0 && balance < cfg.StrictFirstRequestBalanceThreshold
+	if strictMode {
+		estimate = strictEstimate
+	} else if capped && cfg.MaxReservationUSD > 0 && estimate > cfg.MaxReservationUSD {
+		estimate = cfg.MaxReservationUSD
 	}
 
 	ttl := defaultInflightReservationTTL
@@ -328,14 +418,33 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	}
 	requestID := uuid.NewString()
 	reserveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inflightReservationReserveTimeout)
-	allowed, inflight, err := rc.ReserveInflightBalance(reserveCtx, user.ID, requestID, estimate, balance, ttl)
+	var (
+		allowed  bool
+		inflight float64
+		err      error
+	)
+	if strictCache, ok := s.cache.(InflightBalanceStrictReservationCache); ok && strictCache != nil {
+		allowed, inflight, err = strictCache.ReserveInflightBalanceStrict(reserveCtx, user.ID, requestID, estimate, balance, ttl, strictMode, cfg.StrictFirstRequestBalanceThreshold, strictEstimate)
+	} else {
+		// 兼容仅实现旧接口的缓存实现（例如内存测试桩）：严格模式下先校验单笔余额。
+		if strictMode && balance < estimate {
+			cancel()
+			logger.LegacyPrintf("service.billing_cache", "inflight reservation rejected (strict first): user=%d balance=%.6f estimate=%.6f", user.ID, balance, estimate)
+			return nil, ErrInsufficientBalance
+		}
+		allowed, inflight, err = rc.ReserveInflightBalance(reserveCtx, user.ID, requestID, estimate, balance, ttl)
+	}
 	cancel()
 	if err != nil {
+		if strictMode {
+			logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation failed for user %d (fail-closed): %v", user.ID, err)
+			return nil, ErrBillingServiceUnavailable.WithCause(err)
+		}
 		logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation failed for user %d (fail-open): %v", user.ID, err)
 		return nil, nil
 	}
 	if !allowed {
-		logger.LegacyPrintf("service.billing_cache", "inflight reservation rejected: user=%d balance=%.6f inflight=%.6f estimate=%.6f", user.ID, balance, inflight, estimate)
+		logger.LegacyPrintf("service.billing_cache", "inflight reservation rejected: user=%d balance=%.6f inflight=%.6f estimate=%.6f strict=%v", user.ID, balance, inflight, estimate, strictMode)
 		return nil, ErrInsufficientBalance
 	}
 
@@ -383,6 +492,8 @@ type InflightEstimateRequest struct {
 	// 音频：模式（tts/stt/realtime）与计量单位（百万字符/小时/分钟）。
 	AudioMode  string
 	AudioUnits float64
+	// SoftMaxOutputTokens 大客户区间估算输出 token 的软上限（由调用方按余额分层注入，0 表示不限制）。
+	SoftMaxOutputTokens int
 }
 
 // inflightEstimateDeps 两种网关 service 共用的估算依赖。
@@ -503,6 +614,10 @@ func (d inflightEstimateDeps) rates(ctx context.Context, apiKey *APIKey) (text, 
 }
 
 func tokenCounts(cfg config.InflightReservationConfig, bodyBytes, maxTokens int) (int, int) {
+	return tokenCountsWithSoftCap(cfg, bodyBytes, maxTokens, 0)
+}
+
+func tokenCountsWithSoftCap(cfg config.InflightReservationConfig, bodyBytes, maxTokens, softMaxOutputTokens int) (int, int) {
 	inputTokens := 0
 	if bodyBytes > 0 {
 		inputTokens = bodyBytes / inflightInputBytesPerTokenEstimate
@@ -519,6 +634,10 @@ func tokenCounts(cfg config.InflightReservationConfig, bodyBytes, maxTokens int)
 	}
 	if cfg.MaxOutputTokens > 0 && outputTokens > cfg.MaxOutputTokens {
 		outputTokens = cfg.MaxOutputTokens
+	}
+	// 大客户区间启用软上限，避免客户端默认超大 max_tokens 误杀正常并发。
+	if softMaxOutputTokens > 0 && outputTokens > softMaxOutputTokens {
+		outputTokens = softMaxOutputTokens
 	}
 	return inputTokens, outputTokens
 }
@@ -555,7 +674,7 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 		resolved = d.resolver.Resolve(ctx, in)
 	}
 
-	inputTokens, outputTokens := tokenCounts(cfg, req.BodyBytes, req.MaxTokens)
+	inputTokens, outputTokens := tokenCountsWithSoftCap(cfg, req.BodyBytes, req.MaxTokens, req.SoftMaxOutputTokens)
 	tokenCost := func() float64 {
 		var pricing *ModelPricing
 		if resolved != nil && (resolved.Mode == BillingModeToken || resolved.Mode == "") && d.resolver != nil {
@@ -609,6 +728,10 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 			if b := d.billing.CalculateAudioCost(req.AudioMode, req.AudioUnits, groupAudioPriceConfigFromAPIKey(apiKey), textRate); b != nil && b.ActualCost > cost {
 				cost = b.ActualCost
 			}
+		}
+		// 若未配置独立音频单价（例如 OpenAI Realtime / Live 按 token 模型计费），回退到 token 估算兜底。
+		if cost <= 0 && req.Model != "" {
+			cost = tokenCost()
 		}
 	default:
 		if perRequestMode {

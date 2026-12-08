@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -83,8 +84,30 @@ func (s *TurnstileService) VerifyTokenWithSecret(ctx context.Context, secretKey,
 		return ErrTurnstileVerificationFailed
 	}
 
+	// 若站点已配置 api_base_url / frontend_url，则强校验 Turnstile 返回的 hostname，防止跨站点复用验证凭证。
+	if s.settingService != nil {
+		allowedHosts := s.settingService.GetTurnstileAllowedHostnames(ctx)
+		if len(allowedHosts) > 0 && !turnstileHostnameAllowed(result.Hostname, allowedHosts) {
+			logger.LegacyPrintf("service.turnstile", "[Turnstile] Hostname mismatch: got=%q allowed=%v ip=%s", result.Hostname, allowedHosts, remoteIP)
+			return ErrTurnstileVerificationFailed
+		}
+	}
+
 	logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Verification successful")
 	return nil
+}
+
+func turnstileHostnameAllowed(hostname string, allowed []string) bool {
+	actual := strings.ToLower(strings.TrimSpace(hostname))
+	if actual == "" {
+		return false
+	}
+	for _, h := range allowed {
+		if actual == h {
+			return true
+		}
+	}
+	return false
 }
 
 // IsEnabled 检查 Turnstile 是否启用
