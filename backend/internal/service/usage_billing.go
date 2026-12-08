@@ -243,3 +243,9 @@ type UsageBillingBatchRepository interface {
 	// 返回值与 cmds 一一对应。返回 error 时没有任何命令生效；提交请求发出后连接中断时提交结果未知，与 Apply 相同。
 	ApplyBatch(ctx context.Context, cmds []*UsageBillingCommand) ([]UsageBillingBatchOutcome, error)
 }
+
+// AtomicUsageBillingRepository 将资金效果与真实用量日志在同一事务提交。
+// 可选接口保持其他平台及既有仓储替身兼容，OpenAI 正式仓储优先使用。
+type AtomicUsageBillingRepository interface {
+	ApplyWithUsage(ctx context.Context, cmd *UsageBillingCommand, usage *UsageLog) (*UsageBillingApplyResult, error)
+}

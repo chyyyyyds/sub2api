@@ -72,6 +72,12 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	defaultMappedModel string,
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
+	// 避免本次 raw 尝试证据残留到后续账号或协议分支。
+	defer func() {
+		if c != nil {
+			c.Set(ccProcurementAttemptKey, nil)
+		}
+	}()
 
 	// 1. Parse minimal fields needed for routing/billing
 	originalModel := gjson.GetBytes(body, "model").String()
@@ -276,6 +282,13 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 		addOpenAIUsage(&result.Usage, bridgeUsage)
 		result.UpstreamEndpoint = grokChatRawEndpoint
 	}
+	if clientStream {
+		var observedUsage *OpenAIUsage
+		if result != nil {
+			observedUsage = &result.Usage
+		}
+		logOpenAIStreamUsageOutcome(ctx, account, resp.Header.Get("x-request-id"), observedUsage, forwardErr)
+	}
 	return result, forwardErr
 }
 
@@ -374,7 +387,11 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				observer.ObserveOpenAI([]byte(payload), strings.TrimSpace(gjson.Get(payload, "type").String()))
 				usageOnlyChunk := isOpenAIChatUsageOnlyStreamChunk(payload)
 				if u := extractCCStreamUsage(payload); u != nil {
-					usage = *u
+					// 空/全零的后续快照不能抹掉同次采购已确认的用量。
+					if openAIUsageHasTokens(u) || !openAIUsageHasTokens(&usage) {
+						usage = *u
+					}
+					observeCCProcurementUsage(c, usage)
 				}
 				if firstTokenMs == nil && !usageOnlyChunk {
 					elapsed := int(time.Since(startTime).Milliseconds())
@@ -428,7 +445,8 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	// 上游在任何终止信号之前结束：连接被 reset（scanErr != nil）或干净 EOF。
 	// 两者都不能再记成功——此前统一返回 nil error，把上游截断伪装成
 	// `HTTP 200 + usage 0/0`，客户端收到半截回答且 Ops 侧完全无感。
-	if !clientAborted && terminal.IsTruncated(clientOutputStarted) {
+	// usage 是计费证据，不是网络异常下的回答完成证据；保留正常 EOF 兼容。
+	if !clientAborted && (terminal.IsTruncated(clientOutputStarted) || (scanErr != nil && !terminal.Completed())) {
 		cause := scanErr
 		if cause == nil {
 			cause = ErrOpenAIUpstreamStreamTruncated
@@ -502,11 +520,7 @@ func isOpenAIChatUsageOnlyStreamChunk(payload string) bool {
 // CC 协议中 usage 仅出现在末尾 chunk（且仅当 include_usage 生效时），
 // 但上游可能在多个 chunk 中重复——总是用最新值。
 func extractCCStreamUsage(payload string) *OpenAIUsage {
-	usageResult := gjson.Get(payload, "usage")
-	if !usageResult.Exists() || !usageResult.IsObject() {
-		return nil
-	}
-	u, ok := openAIUsageFromGJSON(usageResult)
+	u, ok := trustedOpenAIStreamUsage([]byte(payload))
 	if !ok {
 		return nil
 	}
