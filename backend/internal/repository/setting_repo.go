@@ -164,13 +164,14 @@ func (r *settingRepository) ConsumeRegistrationQuota(ctx context.Context) (bool,
 
 	now := time.Now()
 	// 首次使用时先确保配置行存在（ON CONFLICT DO NOTHING 不覆盖管理员已配置的数值），再走 FOR UPDATE 行锁。
+	// PostgreSQL 下记录已存在时 ON CONFLICT DO NOTHING RETURNING id 不返回行，Ent 会返回 sql.ErrNoRows，属于正常命中冲突，需忽略。
 	if err := client.Setting.Create().
 		SetKey(service.SettingKeyRegistrationRemainingQuota).
 		SetValue(strconv.Itoa(service.DefaultRegistrationRemainingQuota)).
 		SetUpdatedAt(now).
 		OnConflictColumns(setting.FieldKey).
 		DoNothing().
-		Exec(ctx); err != nil {
+		Exec(ctx); err != nil && !isSQLNoRowsError(err) {
 		return false, err
 	}
 
