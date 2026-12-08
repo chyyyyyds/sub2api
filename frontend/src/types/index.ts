@@ -209,6 +209,10 @@ export interface LoginAgreementDocument {
 }
 
 export interface PublicSettings {
+  /** 当前部署的兑换码购买链接；为空时隐藏钱包购买入口。 */
+  redeem_code_purchase_url?: string
+  /** 独立的订阅购买页面地址，不用于兑换码购买。 */
+  purchase_subscription_url?: string
   registration_enabled: boolean
   email_verify_enabled: boolean
   force_email_on_third_party_signup: boolean
@@ -269,6 +273,8 @@ export interface PublicSettings {
   account_quota_notify_enabled: boolean
   balance_low_notify_threshold: number
   channel_monitor_enabled: boolean
+  /** 普通用户渠道状态入口与读取权限；管理员不受此开关影响。 */
+  channel_monitor_user_visible?: boolean
   /** Exclusive mode: v1 active probes or v2 passive aggregation. Default v2. */
   channel_monitor_mode?: 'v1' | 'v2'
   channel_monitor_default_interval_seconds: number

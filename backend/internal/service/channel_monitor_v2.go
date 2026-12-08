@@ -31,9 +31,10 @@ const (
 )
 
 type ChannelMonitorV2PlatformConfig struct {
-	Platform string   `json:"platform"`
-	Enabled  bool     `json:"enabled"`
-	Models   []string `json:"models"`
+	Platform string `json:"platform"`
+	Enabled  bool   `json:"enabled"`
+	// 监控模型名称，按填写顺序保存及展示；空数组表示全部模型。
+	Models []string `json:"models"`
 }
 
 type ChannelMonitorV2Config struct {
@@ -421,12 +422,13 @@ func (s *ChannelMonitorV2Service) GetConfig(ctx context.Context) (*ChannelMonito
 	return s.repo.GetConfig(ctx)
 }
 
-func (s *ChannelMonitorV2Service) getEnabledConfig(ctx context.Context) (*ChannelMonitorV2Config, error) {
+func (s *ChannelMonitorV2Service) getEnabledConfig(ctx context.Context, admin ...bool) (*ChannelMonitorV2Config, error) {
 	cfg, err := s.repo.GetConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if cfg == nil || !cfg.Enabled {
+	// 暂停配置阻止普通用户读取，但管理员仍可查看既有历史。
+	if cfg == nil || (!cfg.Enabled && (len(admin) == 0 || !admin[0])) {
 		return nil, ErrChannelMonitorDisabled
 	}
 	return cfg, nil
@@ -469,8 +471,8 @@ func (s *ChannelMonitorV2Service) ParseFilter(rangeValue string, platforms, mode
 	}, nil
 }
 
-func (s *ChannelMonitorV2Service) Dimensions(ctx context.Context, filter ChannelMonitorV2Filter) (*ChannelMonitorV2Dimensions, error) {
-	cfg, err := s.getEnabledConfig(ctx)
+func (s *ChannelMonitorV2Service) Dimensions(ctx context.Context, filter ChannelMonitorV2Filter, viewerIsAdmin ...bool) (*ChannelMonitorV2Dimensions, error) {
+	cfg, err := s.getEnabledConfig(ctx, viewerIsAdmin...)
 	if err != nil {
 		return nil, err
 	}
@@ -485,7 +487,7 @@ func (s *ChannelMonitorV2Service) Dimensions(ctx context.Context, filter Channel
 }
 
 func (s *ChannelMonitorV2Service) Snapshot(ctx context.Context, filter ChannelMonitorV2Filter, admin bool) (*ChannelMonitorV2Snapshot, error) {
-	cfg, err := s.getEnabledConfig(ctx)
+	cfg, err := s.getEnabledConfig(ctx, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +502,7 @@ func (s *ChannelMonitorV2Service) Snapshot(ctx context.Context, filter ChannelMo
 }
 
 func (s *ChannelMonitorV2Service) Models(ctx context.Context, filter ChannelMonitorV2Filter, admin bool) (*ChannelMonitorV2List[ChannelMonitorV2ModelRow], error) {
-	cfg, err := s.getEnabledConfig(ctx)
+	cfg, err := s.getEnabledConfig(ctx, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -521,7 +523,7 @@ func (s *ChannelMonitorV2Service) Matrix(ctx context.Context, filter ChannelMoni
 	if !groupBy.Valid() {
 		return nil, fmt.Errorf("%w: %s", ErrChannelMonitorV2InvalidGroupBy, groupBy)
 	}
-	cfg, err := s.getEnabledConfig(ctx)
+	cfg, err := s.getEnabledConfig(ctx, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +572,7 @@ func (s *ChannelMonitorV2Service) Errors(ctx context.Context, filter ChannelMoni
 // Non-admin callers receive category rates + ignored flags only: absolute Count
 // is zeroed and Details (upstream messages / status codes / volume) are omitted.
 func (s *ChannelMonitorV2Service) ErrorsForViewer(ctx context.Context, filter ChannelMonitorV2Filter, admin bool) (*ChannelMonitorV2List[ChannelMonitorV2ErrorRow], error) {
-	cfg, err := s.getEnabledConfig(ctx)
+	cfg, err := s.getEnabledConfig(ctx, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -660,7 +662,7 @@ func redactChannelMonitorV2Metric(m *ChannelMonitorV2Metric, hideThroughput bool
 }
 
 func (s *ChannelMonitorV2Service) Users(ctx context.Context, filter ChannelMonitorV2Filter, viewerID int64, admin bool) (*ChannelMonitorV2List[ChannelMonitorV2UserRow], error) {
-	cfg, err := s.getEnabledConfig(ctx)
+	cfg, err := s.getEnabledConfig(ctx, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -772,7 +774,8 @@ func normalizeChannelMonitorV2Config(cfg *ChannelMonitorV2Config) error {
 			return fmt.Errorf("%w: duplicate platform %s", ErrChannelMonitorV2InvalidConfig, p.Platform)
 		}
 		seen[p.Platform] = struct{}{}
-		p.Models = normalizeStringSet(p.Models)
+		// 模型顺序属于展示配置，去重后保留管理员填写的先后顺序。
+		p.Models = normalizeOrderedStringSet(p.Models)
 	}
 	sort.Slice(cfg.Platforms, func(i, j int) bool { return cfg.Platforms[i].Platform < cfg.Platforms[j].Platform })
 	return nil
@@ -902,6 +905,13 @@ func ChannelMonitorV2IgnoredCategorySet(cfg ChannelMonitorV2Config) map[string]s
 }
 
 func normalizeStringSet(values []string) []string {
+	out := normalizeOrderedStringSet(values)
+	sort.Strings(out)
+	return out
+}
+
+// normalizeOrderedStringSet 去除空白与重复项，保留首次出现的顺序。
+func normalizeOrderedStringSet(values []string) []string {
 	seen := make(map[string]struct{}, len(values))
 	out := make([]string, 0, len(values))
 	for _, value := range values {
@@ -915,7 +925,6 @@ func normalizeStringSet(values []string) []string {
 		seen[value] = struct{}{}
 		out = append(out, value)
 	}
-	sort.Strings(out)
 	return out
 }
 

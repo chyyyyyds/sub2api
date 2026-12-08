@@ -48,6 +48,7 @@
       </header>
 
       <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" />
+      <p v-if="appStore.cachedPublicSettings?.channel_monitor_enabled === false" role="status" class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{{ t('channelMonitorV2.collectionPaused') }}</p>
 
       <TablePageLayout v-else>
       <template #filters>

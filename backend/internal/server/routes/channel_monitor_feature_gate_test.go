@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -88,9 +89,9 @@ func TestChannelMonitorAdminFeatureGuard(t *testing.T) {
 			wantStatus: http.StatusForbidden,
 		},
 		{
-			name:       "disabled blocks",
+			name:       "paused collection keeps admin reads available",
 			svc:        newChannelMonitorRouteSettings(false),
-			wantStatus: http.StatusForbidden,
+			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "enabled allows",
@@ -117,6 +118,36 @@ func TestChannelMonitorAdminFeatureGuard(t *testing.T) {
 			if tt.wantStatus == http.StatusForbidden {
 				require.Contains(t, rec.Body.String(), "CHANNEL_MONITOR_DISABLED")
 			}
+		})
+	}
+}
+
+func TestChannelMonitorUserVisibilityIsIndependentFromCollection(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		collection string
+		visible    string
+		role       string
+		want       int
+	}{
+		{"administrator can read while user menu is hidden", "true", "false", service.RoleAdmin, http.StatusOK},
+		{"administrator can read history when collection is paused", "false", "false", service.RoleAdmin, http.StatusOK},
+		{"ordinary user cannot bypass hidden menu with a direct request", "true", "false", service.RoleUser, http.StatusForbidden},
+		{"ordinary user can read visible history while collection is paused", "false", "true", service.RoleUser, http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := service.NewSettingService(&channelMonitorRouteSettingRepoStub{values: map[string]string{
+				service.SettingKeyChannelMonitorEnabled:     tt.collection,
+				service.SettingKeyChannelMonitorUserVisible: tt.visible,
+				service.SettingKeyChannelMonitorMode:        service.ChannelMonitorModeV2,
+			}}, &config.Config{})
+			router := gin.New()
+			router.Use(func(c *gin.Context) { c.Set(string(middleware.ContextKeyUserRole), tt.role); c.Next() })
+			router.Use(channelMonitorModeV2Guard(svc))
+			router.GET("/test", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"history": true}) })
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
+			require.Equal(t, tt.want, rec.Code)
 		})
 	}
 }

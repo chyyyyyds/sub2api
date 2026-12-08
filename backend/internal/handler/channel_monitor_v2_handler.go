@@ -78,7 +78,7 @@ func (h *ChannelMonitorV2Handler) Dimensions(c *gin.Context) {
 	if !h.scopeFilter(c, &filter, admin) {
 		return
 	}
-	result, err := h.service.Dimensions(c.Request.Context(), filter)
+	result, err := h.service.Dimensions(c.Request.Context(), filter, admin)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

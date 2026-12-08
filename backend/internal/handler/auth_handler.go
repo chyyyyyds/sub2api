@@ -75,11 +75,11 @@ type SendVerifyCodeResponse struct {
 
 // LoginRequest represents the login request payload
 type LoginRequest struct {
-	Email                 string `json:"email" binding:"required,email"`
-	Password              string `json:"password" binding:"required"`
-	TurnstileToken        string `json:"turnstile_token"`
-	TencentCaptchaTicket  string `json:"tencent_captcha_ticket"`
-	TencentCaptchaRandstr string `json:"tencent_captcha_randstr"`
+	Email                 string `json:"email" binding:"required,max=255" example:"原用户名或邮箱"`  // 邮箱或已迁移的原用户名
+	Password              string `json:"password" binding:"required,max=512" example:"用户原密码"` // 原密码，不进行裁剪或转换
+	TurnstileToken        string `json:"turnstile_token"`                                     // 验证码凭证
+	TencentCaptchaTicket  string `json:"tencent_captcha_ticket"`                              // 腾讯验证码票据
+	TencentCaptchaRandstr string `json:"tencent_captcha_randstr"`                             // 腾讯验证码随机串
 }
 
 func captchaProof(turnstileToken, tencentTicket, tencentRandstr string) service.CaptchaProof {
