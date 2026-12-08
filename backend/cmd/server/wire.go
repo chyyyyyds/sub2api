@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"net/http"
 	"sync"
@@ -25,6 +26,8 @@ import (
 )
 
 type Application struct {
+	SQLDB         *sql.DB
+	Redis         *redis.Client
 	Server        *http.Server
 	PromptAudit   *securityaudit.PromptService
 	PluginManager *service.PluginManager
@@ -58,7 +61,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		provideCleanup,
 
 		// Application struct
-		wire.Struct(new(Application), "Server", "PromptAudit", "PluginManager", "Cleanup"),
+		wire.Struct(new(Application), "SQLDB", "Redis", "Server", "PromptAudit", "PluginManager", "Cleanup"),
 	)
 	return nil, nil
 }

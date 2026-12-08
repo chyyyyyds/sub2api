@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/deployment"
 	"log/slog"
 	"strings"
 	"sync"
@@ -485,6 +486,10 @@ func (s *TokenRefreshService) processRefresh() {
 
 // processRefreshContext executes one bounded, cursor-resumable refresh cycle.
 func (s *TokenRefreshService) processRefreshContext(parent context.Context) {
+	// 蓝绿候选仍可转发请求，主动后台任务由旧实例继续承担。
+	if !deployment.BackgroundEnabled() {
+		return
+	}
 	if parent == nil {
 		parent = context.Background()
 	}

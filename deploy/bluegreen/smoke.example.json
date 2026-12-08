@@ -1,0 +1,15 @@
+{
+  "path": "/v1/messages",
+  "headers": {
+    "x-api-key": "验收时填写临时测试Key",
+    "anthropic-version": "2023-06-01"
+  },
+  "body": {
+    "model": "填写可用的小额测试模型",
+    "max_tokens": 32,
+    "messages": [{"role": "user", "content": "Reply with OK only."}]
+  },
+  "expected_text": "OK",
+  "stream_end_markers": ["event: message_stop"],
+  "timeout_seconds": 60
+}

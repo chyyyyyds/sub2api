@@ -768,16 +768,19 @@ type PricingConfig struct {
 type ServerConfig struct {
 	Host                     string    `mapstructure:"host"`
 	Port                     int       `mapstructure:"port"`
-	Mode                     string    `mapstructure:"mode"`                  // debug/release
-	EnableServerTiming       bool      `mapstructure:"enable_server_timing"`  // Admin UI Server-Timing response header
-	FrontendURL              string    `mapstructure:"frontend_url"`          // 前端基础 URL，用于生成邮件中的外部链接
-	ReadHeaderTimeout        int       `mapstructure:"read_header_timeout"`   // 读取请求头超时（秒）
-	MaxHeaderBytes           int       `mapstructure:"max_header_bytes"`      // 请求头最大字节数（HTTP/2 映射为 header-list 上限）
-	IdleTimeout              int       `mapstructure:"idle_timeout"`          // 空闲连接超时（秒）
-	TrustedProxies           []string  `mapstructure:"trusted_proxies"`       // 可信代理列表（CIDR/IP）
-	TrustedProxiesConfigured bool      `mapstructure:"-" json:"-" yaml:"-"`   // 是否显式配置了可信代理列表
-	MaxRequestBodySize       int64     `mapstructure:"max_request_body_size"` // 全局最大请求体限制
-	H2C                      H2CConfig `mapstructure:"h2c"`                   // HTTP/2 Cleartext 配置
+	Mode                     string    `mapstructure:"mode"`                       // debug/release
+	EnableServerTiming       bool      `mapstructure:"enable_server_timing"`       // Admin UI Server-Timing response header
+	FrontendURL              string    `mapstructure:"frontend_url"`               // 前端基础 URL，用于生成邮件中的外部链接
+	ReadHeaderTimeout        int       `mapstructure:"read_header_timeout"`        // 读取请求头超时（秒）
+	MaxHeaderBytes           int       `mapstructure:"max_header_bytes"`           // 请求头最大字节数（HTTP/2 映射为 header-list 上限）
+	ShutdownTimeout          int       `mapstructure:"shutdown_timeout"`           // 优雅退出等待秒数，默认 3600，容器停止宽限必须更长
+	DeploymentStandby        bool      `mapstructure:"deployment_standby"`         // 候选实例在退役旧实例前暂停主动后台任务
+	DeploymentControlEnabled bool      `mapstructure:"deployment_control_enabled"` // 仅容器回环地址启用发布控制接口
+	IdleTimeout              int       `mapstructure:"idle_timeout"`               // 空闲连接超时（秒）
+	TrustedProxies           []string  `mapstructure:"trusted_proxies"`            // 可信代理列表（CIDR/IP）
+	TrustedProxiesConfigured bool      `mapstructure:"-" json:"-" yaml:"-"`        // 是否显式配置了可信代理列表
+	MaxRequestBodySize       int64     `mapstructure:"max_request_body_size"`      // 全局最大请求体限制
+	H2C                      H2CConfig `mapstructure:"h2c"`                        // HTTP/2 Cleartext 配置
 }
 
 // H2CConfig HTTP/2 Cleartext 配置
@@ -2195,6 +2198,9 @@ func setDefaults() {
 	viper.SetDefault("server.frontend_url", "")
 	viper.SetDefault("server.read_header_timeout", 10) // 10秒读取请求头
 	viper.SetDefault("server.max_header_bytes", 64*1024)
+	viper.SetDefault("server.shutdown_timeout", 3600)
+	viper.SetDefault("server.deployment_control_enabled", false)
+	viper.SetDefault("server.deployment_standby", false)
 	viper.SetDefault("server.idle_timeout", 120) // 120秒空闲超时
 	viper.SetDefault("server.max_request_body_size", int64(256*1024*1024))
 	// H2C 默认配置
@@ -2904,6 +2910,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Server.MaxHeaderBytes < 8*1024 || c.Server.MaxHeaderBytes > 1024*1024 {
 		return fmt.Errorf("server.max_header_bytes must be between 8192 and 1048576 bytes")
+	}
+	if c.Server.ShutdownTimeout < 1 || c.Server.ShutdownTimeout > 86400 {
+		return fmt.Errorf("server.shutdown_timeout must be between 1 and 86400 seconds")
 	}
 	if c.Server.IdleTimeout <= 0 {
 		return fmt.Errorf("server.idle_timeout must be positive")

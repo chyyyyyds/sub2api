@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +19,7 @@ import (
 	_ "github.com/Wei-Shaw/sub2api/ent/runtime"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/deployment"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/setup"
@@ -59,10 +61,29 @@ func main() {
 	// Parse command line flags
 	setupMode := flag.Bool("setup", false, "Run setup wizard in CLI mode")
 	showVersion := flag.Bool("version", false, "Show version information")
+	deploymentManifest := flag.Bool("deployment-manifest", false, "输出迁移摘要与发布能力，不初始化数据库")
+	deploymentAction := flag.String("deployment", "", "容器内发布控制：status、drain、resume、promote")
 	flag.Parse()
 
 	if *showVersion {
 		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return
+	}
+
+	// 发布控制命令只连接本容器回环端口，不初始化数据库、迁移或后台任务。
+	if *deploymentAction != "" {
+		result, err := deployment.ReadStatus(*deploymentAction)
+		if err != nil {
+			log.Fatal(err)
+		}
+		os.Stdout.Write(append(result, '\n'))
+		return
+	}
+
+	if *deploymentManifest {
+		if err := writeDeploymentManifest(os.Stdout); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 
@@ -143,6 +164,9 @@ func runMainServer() {
 		log.Println("⚠️  WARNING: Running in SIMPLE mode - billing and quota checks are DISABLED")
 	}
 
+	// 必须在依赖注入启动后台协程之前设置候选状态。
+	deployment.SetBackgroundEnabled(deployment.InitiallyBackgroundEnabled(cfg.Server.DeploymentStandby))
+
 	buildInfo := handler.BuildInfo{
 		Version:   Version,
 		BuildType: BuildType,
@@ -168,9 +192,34 @@ func runMainServer() {
 		}
 	}
 
-	// 启动服务器
+	// 就绪探测实际访问数据库和 Redis；发布控制接口不进入公网业务路由。
+	controller := deployment.New(Version, func(ctx context.Context) error {
+		if err := app.SQLDB.PingContext(ctx); err != nil {
+			return err
+		}
+		return app.Redis.Ping(ctx).Err()
+	})
+	app.Server.Handler = controller.WrapHandler(app.Server.Handler)
+	if cfg.Server.DeploymentControlEnabled {
+		controlListener, err := net.Listen("tcp", deployment.ControlAddress)
+		if err != nil {
+			log.Fatalf("发布控制端口监听失败: %v", err)
+		}
+		controlServer := &http.Server{Handler: controller.ControlHandler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second}
+		defer controlServer.Close()
+		go func() {
+			if err := controlServer.Serve(controlListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("发布控制接口异常: %v", err)
+			}
+		}()
+	}
+	listener, err := net.Listen("tcp", app.Server.Addr)
+	if err != nil {
+		log.Fatalf("业务端口监听失败: %v", err)
+	}
+	// 在监听器层跟踪关闭，HTTP/2、SSE、WebSocket 都纳入排空范围。
 	go func() {
-		if err := app.Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := app.Server.Serve(controller.WrapListener(listener)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("Failed to start server: %v", err)
 		}
 	}()
@@ -180,14 +229,15 @@ func runMainServer() {
 	// 等待中断信号
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(quit)
 	<-quit
 
 	log.Println("Shutting down server...")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(cfg.Server.ShutdownTimeout)*time.Second)
 	defer cancel()
 
-	if err := app.Server.Shutdown(ctx); err != nil {
+	if err := deployment.Shutdown(ctx, app.Server, controller); err != nil {
 		log.Printf("Server forced to shutdown: %v", err)
 	}
 
