@@ -1,17 +1,17 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <!-- Date Range Filter -->
-    <div class="card p-4">
-      <div class="flex flex-wrap items-center gap-4">
+    <div class="card px-4 py-3">
+      <div class="flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-2">
-          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('dashboard.timeRange') }}:</span>
+          <span class="text-xs font-medium text-zinc-500 dark:text-dark-400">{{ t('dashboard.timeRange') }}</span>
           <DateRangePicker :start-date="startDate" :end-date="endDate" @update:startDate="$emit('update:startDate', $event)" @update:endDate="$emit('update:endDate', $event)" @change="$emit('dateRangeChange', $event)" />
         </div>
-        <button @click="$emit('refresh')" :disabled="loading" class="btn btn-secondary">
+        <button @click="$emit('refresh')" :disabled="loading" class="btn btn-secondary btn-sm">
           {{ t('common.refresh') }}
         </button>
         <div class="ml-auto flex items-center gap-2">
-          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('dashboard.granularity') }}:</span>
+          <span class="text-xs font-medium text-zinc-500 dark:text-dark-400">{{ t('dashboard.granularity') }}</span>
           <div class="w-28">
             <Select :model-value="granularity" :options="[{value:'day', label:t('dashboard.day')}, {value:'hour', label:t('dashboard.hour')}]" @update:model-value="$emit('update:granularity', $event)" @change="$emit('granularityChange')" />
           </div>
@@ -20,36 +20,36 @@
     </div>
 
     <!-- Charts Grid -->
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <!-- Model Distribution Chart -->
-      <div class="card relative overflow-hidden p-4">
-        <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/50 backdrop-blur-sm dark:bg-dark-800/50">
+      <div class="card relative overflow-hidden p-5">
+        <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 backdrop-blur-xs dark:bg-dark-900/60">
           <LoadingSpinner size="md" />
         </div>
-        <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
-        <div class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
-          <div class="h-48 w-48 shrink-0">
+        <h3 class="mb-4 text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
+        <div class="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
+          <div class="h-44 w-44 shrink-0">
             <Doughnut v-if="modelData" :data="modelData" :options="doughnutOptions" />
-            <div v-else class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('dashboard.noDataAvailable') }}</div>
+            <div v-else class="flex h-full items-center justify-center text-xs text-zinc-400 dark:text-dark-500">{{ t('dashboard.noDataAvailable') }}</div>
           </div>
           <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
             <table class="w-full text-xs">
               <thead>
-                <tr class="text-gray-500 dark:text-gray-400">
-                  <th class="pb-2 text-left">{{ t('dashboard.model') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.requests') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.tokens') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.actual') }}</th>
-                  <th class="pb-2 text-right">{{ t('dashboard.standard') }}</th>
+                <tr class="text-zinc-400 dark:text-dark-500">
+                  <th class="pb-2 text-left font-medium">{{ t('dashboard.model') }}</th>
+                  <th class="pb-2 text-right font-medium">{{ t('dashboard.requests') }}</th>
+                  <th class="pb-2 text-right font-medium">{{ t('dashboard.tokens') }}</th>
+                  <th class="pb-2 text-right font-medium">{{ t('dashboard.actual') }}</th>
+                  <th class="pb-2 text-right font-medium">{{ t('dashboard.standard') }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="model in models" :key="model.model" class="border-t border-gray-100 dark:border-dark-700">
-                  <td class="max-w-[100px] truncate py-1.5 font-medium text-gray-900 dark:text-white" :title="model.model">{{ model.model }}</td>
-                  <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">{{ formatNumber(model.requests) }}</td>
-                  <td class="py-1.5 text-right text-gray-600 dark:text-gray-400">{{ formatTokens(model.total_tokens) }}</td>
-                  <td class="py-1.5 text-right text-green-600 dark:text-green-400">${{ formatCost(model.actual_cost) }}</td>
-                  <td class="py-1.5 text-right text-gray-400 dark:text-gray-500">${{ formatCost(model.cost) }}</td>
+                <tr v-for="model in models" :key="model.model" class="border-t border-zinc-100 dark:border-dark-800">
+                  <td class="max-w-[110px] truncate py-2 font-medium text-zinc-900 dark:text-zinc-100" :title="model.model">{{ model.model }}</td>
+                  <td class="py-2 text-right font-mono tabular-nums text-zinc-600 dark:text-dark-400">{{ formatNumber(model.requests) }}</td>
+                  <td class="py-2 text-right font-mono tabular-nums text-zinc-600 dark:text-dark-400">{{ formatTokens(model.total_tokens) }}</td>
+                  <td class="py-2 text-right font-mono font-medium tabular-nums text-zinc-950 dark:text-white">${{ formatCost(model.actual_cost) }}</td>
+                  <td class="py-2 text-right font-mono tabular-nums text-zinc-400 dark:text-dark-500">${{ formatCost(model.cost) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -84,13 +84,15 @@ const modelData = computed(() => !props.models?.length ? null : {
   labels: props.models.map((m: ModelStat) => m.model),
   datasets: [{
     data: props.models.map((m: ModelStat) => m.total_tokens),
-    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16']
+    backgroundColor: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#71717a', '#ec4899', '#14b8a6'],
+    borderWidth: 0
   }]
 })
 
 const doughnutOptions = {
   responsive: true,
   maintainAspectRatio: false,
+  cutout: '68%',
   plugins: {
     legend: { display: false },
     tooltip: {

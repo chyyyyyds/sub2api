@@ -1,6 +1,6 @@
 <template>
-  <div class="card p-4">
-    <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
+  <div class="card p-5">
+    <h3 class="mb-4 text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
     <div v-if="loading" class="flex h-48 items-center justify-center">
@@ -59,12 +59,12 @@ const isDarkMode = computed(() => {
 })
 
 const chartColors = computed(() => ({
-  text: isDarkMode.value ? '#e5e7eb' : '#374151',
-  grid: isDarkMode.value ? '#374151' : '#e5e7eb',
-  input: '#3b82f6',
+  text: isDarkMode.value ? '#a1a1aa' : '#52525b',
+  grid: isDarkMode.value ? '#27272a' : '#f4f4f5',
+  input: '#4f46e5',
   output: '#10b981',
   cacheCreation: '#f59e0b',
-  cacheRead: '#06b6d4',
+  cacheRead: '#0ea5e9',
   cacheHitRate: '#8b5cf6'
 }))
 
