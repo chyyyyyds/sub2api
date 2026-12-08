@@ -902,6 +902,12 @@
         </div>
       </div>
 
+      <BodyOverrideEditor
+        v-if="isBodyOverrideCapable(account.platform, account.type)"
+        v-model:enabled="bodyOverrideEnabled"
+        v-model:value="bodyOverrideJSON"
+      />
+
       <!-- OpenAI/Grok OAuth Model Mapping (OAuth 类型没有 apikey 容器，需要独立的模型映射区域) -->
       <div
         v-if="(account.platform === 'openai' || account.platform === 'grok') && account.type === 'oauth'"
@@ -3502,6 +3508,8 @@ import {
   normalizeExplicitCacheUpstreamMaxTTL
 } from '@/utils/geminiExplicitCache'
 import OpenCodeGoProtocolRulesEditor from '@/components/account/OpenCodeGoProtocolRulesEditor.vue'
+import BodyOverrideEditor from '@/components/account/BodyOverrideEditor.vue'
+import { applyBodyOverride, isBodyOverrideCapable, loadBodyOverride, BODY_OVERRIDE_ENABLED_KEY } from '@/components/account/bodyOverride'
 import HeaderOverrideEditor from '@/components/account/HeaderOverrideEditor.vue'
 import OllamaCloudUsageSettings from '@/components/account/OllamaCloudUsageSettings.vue'
 import {
@@ -3965,6 +3973,8 @@ function formatPoolModeRetryStatusCodes(value: unknown): string {
 const customErrorCodesEnabled = ref(false)
 const selectedErrorCodes = ref<number[]>([])
 const customErrorCodeInput = ref<number | null>(null)
+const bodyOverrideEnabled = ref(false)
+const bodyOverrideJSON = ref('{}')
 const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
 
@@ -4937,6 +4947,9 @@ const syncFormFromAccount = (newAccount: Account | null) => {
 
   loadTempUnschedRules(credentials)
   loadAccountSchedulingThresholdOverride(newAccount.platform, credentials)
+
+  bodyOverrideEnabled.value = isBodyOverrideCapable(newAccount.platform, newAccount.type) && credentials?.[BODY_OVERRIDE_ENABLED_KEY] === true
+  bodyOverrideJSON.value = loadBodyOverride(credentials)
 
   // Load header override state for eligible account platforms/types
   headerOverrideEnabled.value = false
@@ -5962,6 +5975,11 @@ const handleSubmit = async () => {
           }
         }
         applyHeaderOverride(newCredentials, headerOverrideEnabled.value, headerOverrideRows.value, 'edit')
+      }
+
+      if (isBodyOverrideCapable(props.account.platform, props.account.type)) {
+        try { applyBodyOverride(newCredentials, bodyOverrideEnabled.value, bodyOverrideJSON.value) }
+        catch { appStore.showError(t('admin.accounts.bodyOverride.invalid')); return }
       }
 
       // Add intercept warmup requests setting

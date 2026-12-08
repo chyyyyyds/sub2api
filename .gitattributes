@@ -20,3 +20,8 @@ backend/migrations/*.sql text eol=lf
 
 # Dockerfile
 Dockerfile text eol=lf
+
+# 文档解析测试附件按二进制保存，避免换行转换破坏文件内容。
+backend/internal/pkg/localdocument/testdata/*.pdf binary
+backend/internal/pkg/localdocument/testdata/*.doc binary
+backend/internal/pkg/localdocument/testdata/*.docx binary

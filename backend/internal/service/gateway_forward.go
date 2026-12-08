@@ -145,12 +145,17 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			if resolved, ok := ResolveBedrockModelID(account, validationModel); ok {
 				validationModel = resolved
 			}
-		} else if account.Type == AccountTypeAPIKey {
+		} else if account.Type == AccountTypeAPIKey || account.Type == AccountTypeServiceAccount {
 			validationModel = account.GetMappedModel(validationModel)
 		}
 	}
+	apiVersion := ""
+	if c != nil && c.Request != nil {
+		apiVersion = c.GetHeader("anthropic-version")
+	}
 	if account != nil && account.Platform == PlatformAnthropic {
-		if err := validateClaude55Request(parsed.Body.Bytes(), validationModel); err != nil {
+		validationBody := sanitizeBodyOverrideThinkingForValidation(ctx, c, account, parsed.Body.Bytes(), validationModel)
+		if err := validateClaude55Request(validationBody, validationModel, apiVersion); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"type": "error", "error": gin.H{"type": "invalid_request_error", "message": err.Error()}})
 			return nil, err
 		}
@@ -271,7 +276,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			}
 		}
 
-		normalizeOpts := claudeOAuthNormalizeOptions{}
+		normalizeOpts := claudeOAuthNormalizeOptions{skipSamplingDefaults: claudeSamplingParametersRemoved(apiVersion)}
 		if s.identityService != nil && c != nil {
 			fp, err := s.identityService.GetOrCreateFingerprint(ctx, account.ID, c.Request.Header)
 			if err == nil && fp != nil {

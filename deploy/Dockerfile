@@ -89,9 +89,14 @@ LABEL description="Sub2API - AI API Gateway Platform"
 LABEL org.opencontainers.image.source="https://github.com/Wei-Shaw/sub2api"
 
 # Install runtime dependencies
+# 本地文档解析工具仅在容器本机执行，不访问外部识别服务。
 RUN apk add --no-cache \
     ca-certificates \
     tzdata \
+    poppler-utils \
+    poppler-data \
+    antiword \
+    util-linux-misc \
     curl \
     su-exec \
     && rm -rf /var/cache/apk/*

@@ -93,6 +93,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	}
 
 	var resp *http.Response
+	lastWireBody := input.Body
 	retryStart := time.Now()
 	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
 		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, input.RequestStream)
@@ -101,7 +102,9 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		if err != nil {
 			return nil, err
 		}
-		if input.Parsed != nil && !bytes.Equal(wireBody, input.Body) {
+		lastWireBody = wireBody
+		// 正文覆写属于当前上游账号；失败切换账号时，不能把该账号的配置带入下一次转发。
+		if input.Parsed != nil && !account.IsBodyOverrideEnabled() && !bytes.Equal(wireBody, input.Body) {
 			// build 阶段会按 beta 能力清理 body，发送前同步到 ParsedRequest 当前视图。
 			if err := input.Parsed.ReplaceBody(wireBody); err != nil {
 				return nil, err
@@ -249,7 +252,6 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	if resp.StatusCode >= 400 {
 		return s.handleErrorResponse(ctx, resp, c, account, input.RequestModel)
 	}
-
 	var usage *ClaudeUsage
 	var firstTokenMs *int
 	var clientDisconnect bool
@@ -259,6 +261,11 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 			// 流中断时保留已观测到的 usage 与错误一起返回，避免上游已计量的请求
 			// 完全漏记漏计费（issue #5148）。
 			if partial := partialStreamUsageResult(c, resp, streamResult, input.OriginalModel, input.RequestModel, input.StartTime, err); partial != nil {
+				if input.Parsed != nil && account.IsBodyOverrideEnabled() {
+					if syncErr := input.Parsed.ReplaceBody(lastWireBody); syncErr != nil {
+						return partial, errors.Join(err, syncErr)
+					}
+				}
 				return partial, err
 			}
 			return nil, err
@@ -269,6 +276,11 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	} else {
 		usage, err = s.handleNonStreamingResponseAnthropicAPIKeyPassthrough(ctx, resp, c, account)
 		if err != nil {
+			return nil, err
+		}
+	}
+	if input.Parsed != nil && account.IsBodyOverrideEnabled() {
+		if err := input.Parsed.ReplaceBody(lastWireBody); err != nil {
 			return nil, err
 		}
 	}
@@ -299,6 +311,11 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	body []byte,
 	token string,
 ) (*http.Request, []byte, error) {
+	overridePlan, err := prepareAccountBodyOverride(ctx, c, account, body)
+	if err != nil {
+		return nil, nil, err
+	}
+	body = overridePlan.Body
 	body = stripDeferredToolCacheControl(body)
 	// 与 buildUpstreamRequest 同源的 base 协议化：CN/多协议账号按协议 base 拼
 	// /v1/messages（无 ?beta=true）；classic anthropic 保持
@@ -325,7 +342,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 		clientBeta = getHeaderRaw(c.Request.Header, "anthropic-beta")
 	}
 	// 账号覆写了 anthropic-beta 时，覆写值即最终上游值：净化以覆写值为准
-	if beta, ok := account.HeaderOverrideValue("anthropic-beta"); ok {
+	if beta, ok := account.HeaderOverrideValue("anthropic-beta"); ok && !overridePlan.SkipHeaderOverrides {
 		clientBeta = beta
 	}
 	if sanitized, changed := sanitizeAnthropicBodyForBetaTokens(body, clientBeta); changed {
@@ -371,7 +388,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	}
 
 	// 账号级请求头覆写（最终生效，覆盖上面所有来源的同名头）
-	account.ApplyHeaderOverrides(req.Context(), req.Header)
+	overridePlan.applyHeaders(req.Context(), account, req.Header)
 	filterSonnet55ToolsetBetaHeader(req.Header, body, gjson.GetBytes(body, "model").String())
 
 	return req, body, nil

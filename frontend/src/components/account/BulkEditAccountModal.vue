@@ -685,6 +685,14 @@
         </div>
       </div>
 
+      <div v-if="allBodyOverrideCapable" class="space-y-3">
+        <label class="flex items-center gap-2">
+          <input v-model="enableBodyOverride" data-testid="bulk-body-override-apply" type="checkbox" class="rounded border-gray-300 text-primary-600" />
+          {{ t('admin.accounts.bodyOverride.bulkApply') }}
+        </label>
+        <BodyOverrideEditor v-if="enableBodyOverride" v-model:enabled="bodyOverrideEnabled" v-model:value="bodyOverrideJSON" />
+      </div>
+
       <!-- Header Override (eligible API-key platforms + grok OAuth) -->
       <div v-if="allHeaderOverrideCapable" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="flex items-center justify-between">
@@ -1581,6 +1589,8 @@ import {
   buildModelMappingObject as buildModelMappingPayload,
   getPresetMappingsByPlatform
 } from '@/composables/useModelWhitelist'
+import BodyOverrideEditor from '@/components/account/BodyOverrideEditor.vue'
+import { applyBodyOverride, isBodyOverrideCapable, parseBodyOverride } from '@/components/account/bodyOverride'
 import HeaderOverrideEditor from '@/components/account/HeaderOverrideEditor.vue'
 import {
   buildHeaderOverridesObject,
@@ -1694,6 +1704,9 @@ const allBillingProbeCapable = computed(() => {
 // 是否全部为支持请求头覆写的平台/账号类型
 // 所选平台 × 所选类型的全组合均需具备覆写资格（实际选中账号是该组合的子集，
 // 按交叉积判定偏保守但绝不放行不合资格的账号）
+const allBodyOverrideCapable = computed(() => targetSelectedPlatforms.value.length > 0 && targetSelectedTypes.value.length > 0 &&
+  targetSelectedPlatforms.value.every(p => targetSelectedTypes.value.every(ty => isBodyOverrideCapable(p, ty))))
+
 const allHeaderOverrideCapable = computed(() => {
   return (
     targetSelectedPlatforms.value.length > 0 &&
@@ -1746,6 +1759,7 @@ const headerOverrideAllowVariables = computed(
     targetSelectedTypes.value.length > 0 &&
     targetSelectedTypes.value.every((type) => type === 'apikey')
 )
+const enableBodyOverride = ref(false)
 const enableHeaderOverride = ref(false)
 const enableProxy = ref(false)
 const enableConcurrency = ref(false)
@@ -1782,6 +1796,8 @@ const modelMappings = ref<ModelMapping[]>([])
 const selectedErrorCodes = ref<number[]>([])
 const customErrorCodeInput = ref<number | null>(null)
 const interceptWarmupRequests = ref(false)
+const bodyOverrideEnabled = ref(false)
+const bodyOverrideJSON = ref('{}')
 const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
 const proxyId = ref<number | null>(null)
@@ -2168,6 +2184,11 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     credentialsChanged = true
   }
 
+  if (enableBodyOverride.value && allBodyOverrideCapable.value) {
+    applyBodyOverride(credentials, bodyOverrideEnabled.value, bodyOverrideJSON.value)
+    credentialsChanged = true
+  }
+
   if (enableHeaderOverride.value) {
     // 后端使用 JSONB || merge 语义：关闭时显式写入 false + 空对象以清除旧配置
     credentials[HEADER_OVERRIDE_ENABLED_CREDENTIAL_KEY] = headerOverrideEnabled.value
@@ -2336,6 +2357,7 @@ const handleSubmit = async () => {
     enableModelRestriction.value ||
     enableCustomErrorCodes.value ||
     enableInterceptWarmup.value ||
+    (enableBodyOverride.value && allBodyOverrideCapable.value) ||
     enableHeaderOverride.value ||
     enableProxy.value ||
     enableConcurrency.value ||
@@ -2384,6 +2406,11 @@ const handleSubmit = async () => {
       appStore.showError(t(`admin.accounts.headerOverride.${headerError}`))
       return
     }
+  }
+
+  if (enableBodyOverride.value && allBodyOverrideCapable.value && bodyOverrideEnabled.value) {
+    try { parseBodyOverride(bodyOverrideJSON.value) }
+    catch { appStore.showError(t('admin.accounts.bodyOverride.invalid')); return }
   }
 
   const built = buildUpdatePayload()
@@ -2484,6 +2511,9 @@ watch(
       enableModelRestriction.value = false
       enableCustomErrorCodes.value = false
       enableInterceptWarmup.value = false
+      enableBodyOverride.value = false
+      bodyOverrideEnabled.value = false
+      bodyOverrideJSON.value = '{}'
       enableHeaderOverride.value = false
       enableProxy.value = false
       enableConcurrency.value = false

@@ -175,6 +175,15 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	body = parsedReq.Body.Bytes()
 	reqModel := parsedReq.Model
 	reqStream := parsedReq.Stream
+	// 在排队和任何 SSE 心跳之前返回标准 400，避免非法参数被成功流响应掩盖。
+	if err := service.ValidateClaudeMaxTokensRequest(body, reqModel); err != nil {
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
+	if err := service.ValidateClaudeSamplingRequest(body, reqModel, c.GetHeader("anthropic-version")); err != nil {
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 	bindRequestedReasoningEffort(c, body, reqModel)
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	// 账号池没有单一目标平台，准入期判不出策略族：绑定分组策略，委派 OpenAI 网关链选中
@@ -199,6 +208,17 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	// 渠道别名可能映射到新 Claude 型号，按实际渠道模型补查能力限制。
+	if channelMapping.MappedModel != "" && channelMapping.MappedModel != reqModel {
+		if err := service.ValidateClaudeMaxTokensRequest(body, channelMapping.MappedModel); err != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return
+		}
+		if err := service.ValidateClaudeSamplingRequest(body, channelMapping.MappedModel, c.GetHeader("anthropic-version")); err != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return
+		}
+	}
 
 	// 设置 max_tokens=1 + haiku 探测请求标识到 context 中
 	// 必须在 SetClaudeCodeClientContext 之前设置，因为 ClaudeCodeValidator 需要读取此标识进行绕过判断

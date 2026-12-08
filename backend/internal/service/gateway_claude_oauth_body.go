@@ -44,6 +44,8 @@ func (s *GatewayService) replaceModelInBody(body []byte, newModel string) []byte
 type claudeOAuthNormalizeOptions struct {
 	injectMetadata bool
 	metadataUserID string
+	// 新 API 已移除采样字段，模拟旧客户端时也不能再补默认 temperature。
+	skipSamplingDefaults bool
 }
 
 // sanitizeSystemText rewrites only the fixed OpenCode identity sentence (if present).
@@ -260,13 +262,11 @@ func normalizeClaudeOAuthRequestBody(body []byte, modelID string, opts claudeOAu
 		}
 	}
 
-	// temperature：真实 Claude Code CLI 总是发送 temperature（默认 1，客户端可覆盖）。
-	// 之前的实现直接 delete 会导致 payload 缺字段，与真实 CLI 字节级不一致。
-	// 策略：客户端传了什么就透传；没传则补默认 1。
-	// 例外：采样锁定的模型（sonnet-5-5/haiku-5-5）上 temperature+top_p 共存即 400，
-	// 客户端只传 top_p 时不得再补 temperature，否则网关自己制造 400（issue #7919）。
-	samplingLocked := claude.IsSonnet55(modelID) || claude.IsHaiku55(modelID)
-	if !gjson.GetBytes(out, "temperature").Exists() && !claude.IsOpus55(modelID) && !claude.IsFable52(modelID) && !claude.IsMythos52(modelID) &&
+	// 旧 API 保留原有 temperature 默认补齐；新 API 不生成已移除的字段。
+	// 新模型只传 top_p 时不补 temperature，避免生成不允许的采样参数组合。
+	samplingLocked := claude.HasFixedSampling(modelID)
+	if !opts.skipSamplingDefaults && !gjson.GetBytes(out, "temperature").Exists() &&
+		!claude.IsOpus55(modelID) && !claude.IsFable52(modelID) && !claude.IsMythos52(modelID) &&
 		(!samplingLocked || !gjson.GetBytes(out, "top_p").Exists()) {
 		if next, ok := setJSONValueBytes(out, "temperature", 1); ok {
 			out = next

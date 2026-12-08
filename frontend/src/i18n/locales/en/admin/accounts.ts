@@ -926,6 +926,16 @@ export default {
       interceptWarmupRequests: 'Intercept Warmup Requests',
       interceptWarmupRequestsDesc:
         'When enabled, warmup requests like title generation will return mock responses without consuming upstream tokens',
+      bodyOverride: {
+        title: 'Request body overrides',
+        hint: 'Applies only to Messages forwarding for this Anthropic API key account. Off by default.',
+        clientHint: 'Claude Code CLI, Claude Desktop, VS Code extensions, and relayed requests retaining client identity bypass this feature and account header overrides.',
+        jsonLabel: 'JSON fields to add or change',
+        mergeHint: 'Objects merge recursively; arrays replace. System blocks are prepended while preserving existing instructions. model, messages and stream are protected. Maximum 64 KiB and 16 nesting levels.',
+        sessionHint: 'Sessions are isolated by downstream API key. Missing or conflicting identifiers get a new UUID per request, reused on retries. Header and body stay synchronized; configured fixed session values are replaced.',
+        invalid: 'Invalid body override JSON: use an object up to 64 KiB and 16 nesting levels without model/messages/stream. metadata must be an object; system must be a string or text-block array.',
+        bulkApply: 'Change request body overrides for selected accounts'
+      },
       headerOverride: {
         title: 'Header Override',
         hint: 'Override same-named request headers on forwarding (case-insensitive)',

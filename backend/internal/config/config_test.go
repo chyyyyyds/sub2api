@@ -270,9 +270,18 @@ func TestLoadHTTPIngressSafetyDefaults(t *testing.T) {
 	require.Equal(t, 500<<20, cfg.Gateway.MaxLineSize)
 	require.Equal(t, int64(8<<20), cfg.Gateway.SSEQueueMaxBytes)
 	require.Equal(t, 4096, cfg.Gateway.SSEEventMaxLines)
+	require.False(t, cfg.Gateway.DisableLocalDocumentParsing)
 	require.True(t, cfg.APIKeyAuth.InvalidAbuse.Enabled)
 	require.Equal(t, 120, cfg.APIKeyAuth.InvalidAbuse.Threshold)
 	require.Equal(t, 16384, cfg.APIKeyAuth.InvalidAbuse.Capacity)
+}
+
+func TestLoadDisableLocalDocumentParsingEnvironment(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	t.Setenv("GATEWAY_DISABLE_LOCAL_DOCUMENT_PARSING", "true")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.True(t, cfg.Gateway.DisableLocalDocumentParsing, "管理员应能通过环境配置关闭本地附件解析")
 }
 
 func TestNormalizeForwardedClientIPHeaders(t *testing.T) {

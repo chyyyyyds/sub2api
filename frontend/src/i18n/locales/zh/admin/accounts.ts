@@ -1039,6 +1039,16 @@ export default {
       errorCodeExists: '该错误码已被选中',
       interceptWarmupRequests: '拦截预热请求',
       interceptWarmupRequestsDesc: '启用后，标题生成等预热请求将返回 mock 响应，不消耗上游 token',
+      bodyOverride: {
+        title: '请求正文覆写',
+        hint: '仅对本 Anthropic API Key 账号的 Messages 转发生效，默认关闭。',
+        clientHint: '识别到 Claude Code 终端、Claude 桌面版、VS Code 扩展或保留客户端特征的中转请求时，跳过本功能及账号请求头覆写。',
+        jsonLabel: '要添加或修改的 JSON 字段',
+        mergeHint: '对象递归合并，普通数组整体替换；system 前置追加并保留原有系统说明。禁止修改 model、messages、stream；最多 64 KiB、嵌套最多 16 层。',
+        sessionHint: '已有会话按下游 API Key 隔离复用；无会话或标识冲突时每个请求新建 UUID。本请求内重试复用，头和正文保持一致；配置中的固定会话值会被替换。',
+        invalid: '正文覆写 JSON 不合法：需为不超过 64 KiB、嵌套最多 16 层的对象，禁止修改 model/messages/stream；metadata 必须是对象，system 必须是字符串或 text 文本块数组。',
+        bulkApply: '修改所选账号的请求正文覆写配置'
+      },
       headerOverride: {
         title: '请求头覆写',
         hint: '转发时用配置值覆盖同名请求头（不区分大小写）',

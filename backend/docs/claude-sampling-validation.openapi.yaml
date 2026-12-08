@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: Claude 采样参数校验说明
+  version: 6.6.6
+  description: >-
+    本文件仅描述 Messages 接口此次新增的采样校验，不替代完整接口文档。
+    非 Claude 兼容模型保持原有规则。旧 API 下，固定采样的新模型仅接受单独的
+    temperature=1 或 top_p=0.99，不接受 top_k，也不能同时传 temperature 和 top_p。
+    anthropic-version 为 2026-10-21 及以后时，Claude 请求须省略全部三个采样参数。
+paths:
+  /v1/messages:
+    post:
+      summary: 创建 Claude 消息（采样校验部分）
+      parameters:
+        - in: header
+          name: anthropic-version
+          description: 客户端声明的 Anthropic API 日期版本；未声明时保留现有旧版本行为。
+          schema:
+            type: string
+          example: '2023-06-01'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 原有 model、messages、max_tokens 等字段及其他校验保持现有接口约定。
+              properties:
+                temperature:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: 可选采样温度；仅接受数字，实际支持情况还受模型和 API 版本限制。
+                top_p:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: 可选核采样概率；仅接受数字，实际支持情况还受模型和 API 版本限制。
+                top_k:
+                  type: integer
+                  minimum: 0
+                  description: 可选候选数量；仅接受非负整数，固定采样模型与新 API 不支持此字段。
+      responses:
+        '200':
+          description: 参数通过后沿用原有消息或流式响应格式。
+        '400':
+          description: 参数类型、范围、模型能力或 API 版本不符合要求；在流开始前返回英文 JSON 错误。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, error]
+                properties:
+                  type:
+                    type: string
+                    enum: [error]
+                    description: 响应类型，固定为 error。
+                  error:
+                    type: object
+                    description: 参数校验失败详情。
+                    required: [type, message]
+                    properties:
+                      type:
+                        type: string
+                        enum: [invalid_request_error]
+                        description: 错误分类，固定为 invalid_request_error。
+                      message:
+                        type: string
+                        description: 指明错误参数及允许范围或修改方式的英文提示。
+              example:
+                type: error
+                error:
+                  type: invalid_request_error
+                  message: 'temperature: 5 is not in the allowed range [0, 1]'
