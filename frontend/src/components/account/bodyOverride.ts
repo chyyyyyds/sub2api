@@ -7,6 +7,18 @@ export function isBodyOverrideCapable(platform: string, type: string): boolean {
   return platform === 'anthropic' && type === 'apikey'
 }
 
+// 受保护字段：禁止通过正文覆写修改核心路由及影响预留/计费口径的字段，与后端保持一致。
+const PROTECTED_BODY_OVERRIDE_KEYS = new Set([
+  'model',
+  'messages',
+  'stream',
+  'max_tokens',
+  'max_completion_tokens',
+  'max_output_tokens',
+  'service_tier',
+  'speed'
+])
+
 export function parseBodyOverride(text: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text)
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -23,7 +35,7 @@ export function parseBodyOverride(text: string): Record<string, unknown> {
   }
   validateDepth(value, 0)
   for (const key of Object.keys(value)) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ['model', 'messages', 'stream'].includes(key)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || PROTECTED_BODY_OVERRIDE_KEYS.has(key)) {
       throw new Error('protected')
     }
   }

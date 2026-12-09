@@ -36,12 +36,27 @@ const (
 type AccountBodyOverrideConfig struct {
 	// Enabled 是否启用正文覆写，缺省关闭。
 	Enabled bool `json:"body_override_enabled" example:"false"`
-	// Overrides 需要合并的 JSON 字段；system 前置追加，VS Code 归因前缀自动补齐 SDK 身份块，禁止修改 model、messages、stream。
+	// Overrides 需要合并的 JSON 字段；system 前置追加，VS Code 归因前缀自动补齐 SDK 身份块，禁止修改 model、messages、stream 及 max_tokens/max_completion_tokens/max_output_tokens/service_tier/speed 等计费相关字段。
 	Overrides map[string]any `json:"body_overrides" swaggertype:"object"`
 }
 
 var bodyOverrideFieldName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 var claudeDesktopUserAgent = regexp.MustCompile(`(?i)(?:^|\s)claude(?:-desktop)?/\d`)
+
+// protectedBodyOverrideFields 受保护的顶层字段：
+// - model/messages/stream 属于协议路由核心字段；
+// - max_tokens/max_completion_tokens/max_output_tokens/service_tier/speed 直接影响在途余额预留与计费倍率，
+//   禁止在准入预留之后通过账号正文覆写上调或改写，防止绕过低余额严格预留防穿仓。
+var protectedBodyOverrideFields = map[string]struct{}{
+	"model":                 {},
+	"messages":              {},
+	"stream":                {},
+	"max_tokens":            {},
+	"max_completion_tokens": {},
+	"max_output_tokens":     {},
+	"service_tier":          {},
+	"speed":                 {},
+}
 
 // IsBodyOverrideEligible 仅对 Anthropic Messages API Key 账号开放，避免影响其他协议和 OAuth。
 func (a *Account) IsBodyOverrideEligible() bool {
@@ -82,8 +97,8 @@ func NormalizeBodyOverrideCredentials(credentials map[string]any) error {
 		return invalid("正文覆写必须是 JSON 对象")
 	}
 	for name, field := range fields {
-		if !bodyOverrideFieldName.MatchString(name) || name == "model" || name == "messages" || name == "stream" {
-			return invalid("正文覆写不允许修改 model、messages、stream 或使用非标准顶层字段名")
+		if _, protected := protectedBodyOverrideFields[name]; protected || !bodyOverrideFieldName.MatchString(name) {
+			return invalid("正文覆写不允许修改 model、messages、stream、max_tokens、max_completion_tokens、max_output_tokens、service_tier、speed 或使用非标准顶层字段名")
 		}
 		if name == "metadata" && !gjson.ParseBytes(field).IsObject() {
 			return invalid("metadata 必须是 JSON 对象")

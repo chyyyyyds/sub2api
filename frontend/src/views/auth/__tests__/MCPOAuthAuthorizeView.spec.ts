@@ -37,19 +37,31 @@ function render() {
   return wrapper
 }
 // The scope/permission pickers are common Select instances; their panels teleport to body.
-// Closed panels linger in the DOM until their leave transition ends (two rAF frames in jsdom),
-// so close any open panel first, wait it out, and expect exactly one portal afterwards.
+// Wait for any closing portal to actually leave the DOM instead of using a fixed sleep,
+// so full-suite parallel CPU load never causes stale portal count flakes.
 async function openDropdown(wrapper: VueWrapper, id: string) {
   for (const trigger of wrapper.findAll('button[aria-haspopup="true"]')) {
     if (trigger.attributes('aria-expanded') === 'true') await trigger.trigger('click')
   }
   await nextTick()
-  await new Promise(resolve => setTimeout(resolve, 50))
+  await vi.waitFor(() => {
+    expect(document.body.querySelectorAll('.select-dropdown-portal').length).toBe(0)
+  })
   await wrapper.get(`#${id}`).trigger('click')
   await nextTick()
-  const portals = document.body.querySelectorAll<HTMLElement>('.select-dropdown-portal')
-  expect(portals.length, `expected exactly one open dropdown portal for #${id}, got ${portals.length}`).toBe(1)
-  return portals[0]
+  return await vi.waitFor(() => {
+    const portals = document.body.querySelectorAll<HTMLElement>('.select-dropdown-portal')
+    expect(portals.length, `expected exactly one open dropdown portal for #${id}, got ${portals.length}`).toBe(1)
+    return portals[0]
+  })
+}
+
+async function waitForSettled(wrapper: VueWrapper) {
+  await flushPromises()
+  await vi.waitFor(() => {
+    expect(wrapper.get('section').attributes('aria-busy')).toBe('false')
+  })
+  await nextTick()
 }
 
 async function pickOption(wrapper: VueWrapper, id: string, label: string) {
@@ -58,6 +70,9 @@ async function pickOption(wrapper: VueWrapper, id: string, label: string) {
   expect(option, `option containing "${label}" not found`).toBeDefined()
   ;(option as HTMLElement).click()
   await nextTick()
+  await vi.waitFor(() => {
+    expect(document.body.querySelectorAll('.select-dropdown-portal').length).toBe(0)
+  })
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -145,7 +160,7 @@ describe('MCP OAuth consent', () => {
   it('does not offer approval or follow client redirect when preview is rejected', async () => {
     previewAuthorization.mockRejectedValue({ message: 'Unregistered redirect URI' })
     const wrapper = render()
-    await flushPromises()
+    await waitForSettled(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('Unregistered redirect URI')
     expect(wrapper.find('[data-testid="approve"]').exists()).toBe(false)
     expect(authorize).not.toHaveBeenCalled()
@@ -155,7 +170,7 @@ describe('MCP OAuth consent', () => {
   it('rejects a preview whose client or redirect differs from the request', async () => {
     previewAuthorization.mockResolvedValue({ ...consent, redirect_uri: 'https://unexpected.example/callback' })
     const wrapper = render()
-    await flushPromises()
+    await waitForSettled(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('mcp.invalidRequest')
     expect(wrapper.find('form').exists()).toBe(false)
   })
@@ -207,12 +222,12 @@ describe('MCP OAuth consent', () => {
     auth.isAdmin = true
     authorize.mockRejectedValue({ reason: 'STEP_UP_REQUIRED' })
     const wrapper = render()
-    await flushPromises()
+    await waitForSettled(wrapper)
     await pickOption(wrapper, 'mcp-consent-scope', 'mcp.adminScope')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     await wrapper.get('[data-testid="step-up-cancel"]').trigger('click')
-    await flushPromises()
+    await waitForSettled(wrapper)
     expect(authorize).toHaveBeenCalledTimes(1)
     expect(assign).not.toHaveBeenCalled()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -222,9 +237,9 @@ describe('MCP OAuth consent', () => {
   it('reports submission failures without navigating', async () => {
     authorize.mockRejectedValue({ message: 'Permission denied' })
     const wrapper = render()
-    await flushPromises()
+    await waitForSettled(wrapper)
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await waitForSettled(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('Permission denied')
     expect(assign).not.toHaveBeenCalled()
   })
@@ -232,9 +247,9 @@ describe('MCP OAuth consent', () => {
   it.each(['https://attacker.example/callback', 'javascript:alert(1)', 'https://client.example.com/other'])('rejects unexpected server redirects: %s', async (destination) => {
     authorize.mockResolvedValue({ redirect_url: destination })
     const wrapper = render()
-    await flushPromises()
+    await waitForSettled(wrapper)
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await waitForSettled(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('mcp.invalidRedirect')
     expect(assign).not.toHaveBeenCalled()
   })

@@ -14,6 +14,8 @@ describe('账号正文覆写', () => {
 
   it.each([
     'null', '[]', '{"model":"changed"}', '{"messages":[]}', '{"stream":false}',
+    '{"max_tokens":64000}', '{"max_completion_tokens":64000}', '{"max_output_tokens":64000}',
+    '{"service_tier":"priority"}', '{"speed":"fast"}',
     '{"metadata":"wrong"}', '{"system":[{"type":"image"}]}', '{"system":[{"type":"text","text":""}]}', '{"metadata.user_id":"wrong"}'
   ])('保存前拒绝非法配置 %s', text => {
     expect(() => parseBodyOverride(text)).toThrow()

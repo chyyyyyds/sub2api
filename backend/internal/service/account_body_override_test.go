@@ -148,6 +148,11 @@ func TestAccountBodyOverrideValidation(t *testing.T) {
 		{credKeyBodyOverrides: map[string]any{"messages": []any{}}},
 		{credKeyBodyOverrides: map[string]any{"model": "wrong"}},
 		{credKeyBodyOverrides: map[string]any{"stream": true}},
+		{credKeyBodyOverrides: map[string]any{"max_tokens": 64000}},
+		{credKeyBodyOverrides: map[string]any{"max_completion_tokens": 64000}},
+		{credKeyBodyOverrides: map[string]any{"max_output_tokens": 64000}},
+		{credKeyBodyOverrides: map[string]any{"service_tier": "priority"}},
+		{credKeyBodyOverrides: map[string]any{"speed": "fast"}},
 		{credKeyBodyOverrides: map[string]any{"metadata": "wrong"}},
 		{credKeyBodyOverrides: map[string]any{"system": []any{map[string]any{"type": "image"}}}},
 		{credKeyBodyOverrides: map[string]any{"system": []any{map[string]any{"type": "text", "text": ""}}}},
@@ -650,9 +655,24 @@ func TestAccountBodyOverrideRejectsInvalidFinalClaudeParams(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name:      "max_tokens exceeds model limit after override",
+			name:      "max_tokens override blocked to protect inflight reservation",
+			overrides: map[string]any{"max_tokens": 64000},
+			wantErr:   "max_tokens",
+		},
+		{
+			name:      "max_tokens over model limit also blocked",
 			overrides: map[string]any{"max_tokens": 64001},
-			wantErr:   "max_tokens: 64001 > 64000",
+			wantErr:   "max_tokens",
+		},
+		{
+			name:      "service_tier override blocked to protect billing multiplier",
+			overrides: map[string]any{"service_tier": "priority"},
+			wantErr:   "service_tier",
+		},
+		{
+			name:      "speed override blocked to protect fast mode billing",
+			overrides: map[string]any{"speed": "fast"},
+			wantErr:   "speed",
 		},
 		{
 			name:      "temperature out of range after override",
