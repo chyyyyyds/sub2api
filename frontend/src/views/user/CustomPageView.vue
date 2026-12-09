@@ -276,14 +276,13 @@ const markdownSlug = computed(() => {
 
 const isMarkdownMode = computed(() => !!markdownSlug.value)
 
-// 仅对同源内嵌子应用（或显式携带 sub2api_embed=1 的可信页面）附加用户态与来源查询参数，
-// 避免向第三方外链店铺透传 JWT token，也避免 src_host/src_url 触发宝塔等外部 WAF 拦截。
+// 严格仅按 origin 判定跨域：绝不向任何跨域外链（即使 URL 带额外参数）透传站点 JWT token 或 src_host/src_url，
+// 既防止凭证泄露到第三方日志，也避免外部 WAF（如宝塔）拦截。
 const isCrossOriginEmbed = computed(() => {
   const raw = menuItem.value?.url?.trim() || ''
   if (!raw || isMarkdownMode.value || typeof window === 'undefined') return false
   try {
     const parsed = new URL(raw)
-    if (parsed.searchParams.get('sub2api_embed') === '1') return false
     return parsed.origin !== window.location.origin
   } catch {
     return false

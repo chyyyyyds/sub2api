@@ -103,9 +103,22 @@ describe('custom page open button', () => {
     expect(click(button, 0).defaultPrevented).toBe(false)
   })
 
-  it('attaches embedded auth context when explicitly opted in via sub2api_embed=1', () => {
+  it('never leaks auth tokens to cross-origin URLs even with query params', () => {
     appStore.cachedPublicSettings.custom_menu_items = [
       { id: 'docs', url: 'https://example.com/docs?sub2api_embed=1' },
+    ]
+    const { wrapper, button } = mountEmbed()
+    expect(button.href).toBe('https://example.com/docs?sub2api_embed=1')
+    expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/docs?sub2api_embed=1')
+    expect(button.href).not.toContain('user_id=')
+    expect(button.href).not.toContain('token=')
+    expect(wrapper.get('iframe').attributes('referrerpolicy')).toBe('no-referrer')
+  })
+
+  it('attaches embedded auth context only for same-origin URLs', () => {
+    const sameOriginUrl = `${window.location.origin}/embedded/docs`
+    appStore.cachedPublicSettings.custom_menu_items = [
+      { id: 'docs', url: sameOriginUrl },
     ]
     const { wrapper, button } = mountEmbed()
     expect(button.href).toBe(wrapper.get('iframe').attributes('src'))

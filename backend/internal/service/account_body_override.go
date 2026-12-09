@@ -328,6 +328,23 @@ func prepareAccountBodyOverride(ctx context.Context, c *gin.Context, account *Ac
 	}
 	// 兼容仅支持 adaptive 思考的新版模型（如 claude-opus-5-5），避免旧版 enabled+budget_tokens 触发上游 400。
 	plan.Body = sanitizeBodyOverrideThinking(plan.Body)
+	// 正文覆写合并完成后，按最终模型与最终正文重新校验 Claude 输出上限与采样参数，
+	// 防止账号覆写将合法入站请求改写为超限 max_tokens 或非法 temperature/top_p/top_k 后绕过入站校验。
+	if finalModel := strings.TrimSpace(gjson.GetBytes(plan.Body, "model").String()); finalModel != "" {
+		if err := ValidateClaudeMaxTokensRequest(plan.Body, finalModel); err != nil {
+			return plan, err
+		}
+		apiVersion := ""
+		if c != nil && c.Request != nil {
+			apiVersion = strings.TrimSpace(c.Request.Header.Get("anthropic-version"))
+		}
+		if overrideVer, ok := account.HeaderOverrideValue("anthropic-version"); ok && !plan.SkipHeaderOverrides && strings.TrimSpace(overrideVer) != "" {
+			apiVersion = strings.TrimSpace(overrideVer)
+		}
+		if err := ValidateClaudeSamplingRequest(plan.Body, finalModel, apiVersion); err != nil {
+			return plan, err
+		}
+	}
 	plan.SessionID = state.SessionID
 	return plan, nil
 }

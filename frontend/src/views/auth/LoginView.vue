@@ -15,7 +15,7 @@
         <!-- Email / Legacy Username Input -->
         <div>
           <label for="email" class="input-label">
-            {{ locale === 'zh' ? '邮箱或用户名' : 'Email or username' }}
+            {{ isZhLocale ? '邮箱或用户名' : 'Email or username' }}
           </label>
           <div class="relative">
             <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -31,7 +31,7 @@
               :disabled="authActionDisabled"
               class="input pl-9"
               :class="{ 'input-error': errors.email }"
-              :placeholder="locale === 'zh' ? '邮箱或用户名' : 'Email or username'"
+              :placeholder="isZhLocale ? '邮箱或用户名' : 'Email or username'"
             />
           </div>
         </div>
@@ -252,6 +252,7 @@ import { extractI18nErrorMessage } from '@/utils/apiError'
 import { clearAllAffiliateReferralCodes } from '@/utils/oauthAffiliate'
 
 const { t, locale } = useI18n()
+const isZhLocale = computed(() => locale?.value === 'zh')
 const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
 
 // ==================== Router & Stores ====================
@@ -532,10 +533,10 @@ function validateForm(): boolean {
 
   // 登录标识允许邮箱或迁移前的原用户名，不套用注册邮箱校验规则。
   if (!formData.email.trim()) {
-    errors.email = locale.value === 'zh' ? '请输入邮箱或用户名' : 'Enter your email or username'
+    errors.email = isZhLocale.value ? '请输入邮箱或用户名' : 'Enter your email or username'
     isValid = false
   } else if (formData.email.trim().length > 255) {
-    errors.email = locale.value === 'zh' ? '邮箱或用户名过长' : 'Email or username is too long'
+    errors.email = isZhLocale.value ? '邮箱或用户名过长' : 'Email or username is too long'
     isValid = false
   }
 

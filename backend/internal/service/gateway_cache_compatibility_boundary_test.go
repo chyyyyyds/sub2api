@@ -20,21 +20,23 @@ import (
 func TestAnthropicConverterOutputCacheFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, test := range []struct {
-		name           string
-		chatUsage      string
-		responsesUsage string
-		creation       int64
-		read           int64
+		name              string
+		chatUsage         string
+		responsesUsage    string
+		creation          int64
+		read              int64
+		chatRejectedUsage bool // 可信 usage 契约拒绝 Chat 侧 null/负数缓存计数，不放宽计费校验
 	}{
-		{"missing usage", "", "", 0, 0},
-		{"null usage", `,"usage":null`, `,"usage":null`, 0, 0},
-		{"empty usage", `,"usage":{}`, `,"usage":{}`, 0, 0},
-		{"read only", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3}}`, 0, 3},
-		{"creation only", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cache_write_tokens":4}}`, `,"usage":{"input_tokens":10,"cache_creation_input_tokens":4}`, 4, 0},
-		{"zero write overrides creation alias", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, 0, 3},
-		{"null Chat write overrides creation alias", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":null,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, 0, 3},
-		{"negative write overrides creation alias", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":-2,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":-2,"cache_creation_tokens":4}}`, 0, 3},
-		{"positive write overrides creation alias", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":2,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":2,"cache_creation_tokens":4}}`, 2, 3},
+		{"missing usage", "", "", 0, 0, false},
+		{"null usage", `,"usage":null`, `,"usage":null`, 0, 0, false},
+		{"empty usage", `,"usage":{}`, `,"usage":{}`, 0, 0, false},
+		{"read only", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":3}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3}}`, 0, 3, false},
+		{"creation only", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cache_write_tokens":4}}`, `,"usage":{"input_tokens":10,"cache_creation_input_tokens":4}`, 4, 0, false},
+		{"zero write overrides creation alias", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, 0, 3, false},
+		{"null Chat write rejected by trusted usage contract", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":null,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":0,"cache_creation_tokens":4}}`, 0, 3, true},
+		{"negative write rejected by trusted usage contract", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":-2,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":-2,"cache_creation_tokens":4}}`, 0, 3, true},
+		{"missing completion_tokens rejected by trusted usage contract", `,"usage":{"prompt_tokens":10,"prompt_tokens_details":{"cached_tokens":3}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3}}`, 0, 3, true},
+		{"positive write overrides creation alias", `,"usage":{"prompt_tokens":10,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":3,"cache_write_tokens":2,"cache_creation_tokens":4}}`, `,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":2,"cache_creation_tokens":4}}`, 2, 3, false},
 	} {
 		for _, route := range []string{"chat buffered", "chat terminal", "chat eof", "responses buffered", "responses terminal", "responses eof before output", "responses eof after output"} {
 			responsesEOF := strings.HasPrefix(route, "responses eof")
@@ -89,10 +91,16 @@ func TestAnthropicConverterOutputCacheFields(t *testing.T) {
 				} else {
 					require.NoError(t, err)
 				}
+				wantBillingCreation, wantBillingRead := test.creation, test.read
+				if test.chatRejectedUsage && (route == "chat terminal" || route == "chat eof") {
+					// 流式 Chat 计费路径按可信 usage 契约严格拒绝缺失 completion_tokens 或 null/负数缓存计数，
+					// 绝不放宽计费校验；客户端 SSE/Buffered 协议转换仍按 apicompat 输出。
+					wantBillingCreation, wantBillingRead = 0, 0
+				}
 				require.NotNil(t, result)
-				require.EqualValues(t, test.creation, result.Usage.CacheCreationInputTokens)
-				require.EqualValues(t, test.read, result.Usage.CacheReadInputTokens)
-				require.EqualValues(t, test.creation, result.Usage.billingUsageTokens().CacheCreationTokens)
+				require.EqualValues(t, wantBillingCreation, result.Usage.CacheCreationInputTokens)
+				require.EqualValues(t, wantBillingRead, result.Usage.CacheReadInputTokens)
+				require.EqualValues(t, wantBillingCreation, result.Usage.billingUsageTokens().CacheCreationTokens)
 				if responsesEOF {
 					require.Zero(t, result.Usage.InputTokens)
 					require.Zero(t, result.Usage.OutputTokens)

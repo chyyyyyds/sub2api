@@ -10,7 +10,7 @@
       <p class="mt-2.5 truncate font-mono text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">
         ${{ formatBalance(balance) }}
       </p>
-      <p class="mt-1.5 text-xs text-zinc-400 dark:text-dark-500">USD</p>
+      <p class="mt-1.5 text-xs text-zinc-600 dark:text-dark-400">USD</p>
     </div>
 
     <!-- API Keys -->
@@ -49,12 +49,12 @@
       </div>
       <p class="mt-2.5 truncate font-mono text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">
         <span :title="t('dashboard.actual')">${{ formatCost(stats?.today_actual_cost || 0) }}</span>
-        <span class="ml-1 text-xs font-normal text-zinc-400 dark:text-dark-500" :title="t('dashboard.standard')">/ ${{ formatCost(stats?.today_cost || 0) }}</span>
+        <span class="ml-1 text-xs font-normal text-zinc-600 dark:text-dark-400" :title="t('dashboard.standard')">/ ${{ formatCost(stats?.today_cost || 0) }}</span>
       </p>
-      <p class="mt-1.5 truncate text-xs text-zinc-500 dark:text-dark-400">
+      <p class="mt-1.5 truncate text-xs text-zinc-600 dark:text-dark-400">
         {{ t('common.total') }}:
-        <span class="font-mono tabular-nums text-zinc-700 dark:text-zinc-300" :title="t('dashboard.actual')">${{ formatCost(stats?.total_actual_cost || 0) }}</span>
-        <span class="font-mono tabular-nums text-zinc-400 dark:text-dark-500" :title="t('dashboard.standard')"> / ${{ formatCost(stats?.total_cost || 0) }}</span>
+        <span class="font-mono tabular-nums text-zinc-800 dark:text-zinc-300" :title="t('dashboard.actual')">${{ formatCost(stats?.total_actual_cost || 0) }}</span>
+        <span class="font-mono tabular-nums text-zinc-600 dark:text-dark-400" :title="t('dashboard.standard')"> / ${{ formatCost(stats?.total_cost || 0) }}</span>
       </p>
     </div>
   </div>
@@ -97,11 +97,11 @@
       </div>
       <div class="mt-2 flex items-baseline gap-1.5">
         <p class="font-mono text-xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">{{ formatTokens(stats?.rpm || 0) }}</p>
-        <span class="text-xs text-zinc-400 dark:text-dark-500">RPM</span>
+        <span class="text-xs text-zinc-600 dark:text-dark-400">RPM</span>
       </div>
       <div class="mt-1.5 flex items-baseline gap-1.5">
         <p class="font-mono text-xs font-medium tabular-nums text-primary-600 dark:text-primary-400">{{ formatTokens(stats?.tpm || 0) }}</p>
-        <span class="text-[11px] text-zinc-400 dark:text-dark-500">TPM</span>
+        <span class="text-[11px] text-zinc-600 dark:text-dark-400">TPM</span>
       </div>
     </div>
 

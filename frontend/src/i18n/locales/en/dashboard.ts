@@ -772,7 +772,7 @@ export default {
   // Redeem
   redeem: {
     title: 'Redeem Code',
-    description: 'Enter your redeem code to add balance or increase concurrency',
+    description: 'Enter your redeem code to add account balance',
     currentBalance: 'Current Balance',
     concurrency: 'Concurrency',
     requests: 'requests',
@@ -790,9 +790,9 @@ export default {
     newConcurrency: 'New Concurrency',
     aboutCodes: 'About Redeem Codes',
     codeRule1: 'Each code can only be used once',
-    codeRule2: 'Codes may add balance, increase concurrency, or grant trial access',
+    codeRule2: 'Redeem codes add balance to your account',
     codeRule3: 'Contact support if you have issues redeeming a code',
-    codeRule4: 'Balance and concurrency updates are immediate',
+    codeRule4: 'Balance updates immediately after redemption',
     recentActivity: 'Recent Activity',
     historyWillAppear: 'Your redemption history will appear here',
     balanceAddedRedeem: 'Balance Added (Redeem)',

@@ -639,3 +639,53 @@ func TestAccountBodyOverrideForwardEntryOpus55ThinkingCompat(t *testing.T) {
 	require.Equal(t, "adaptive", gjson.GetBytes(upstream.lastBody, "thinking.type").String())
 	require.False(t, gjson.GetBytes(upstream.lastBody, "thinking.budget_tokens").Exists())
 }
+
+func TestAccountBodyOverrideRejectsInvalidFinalClaudeParams(t *testing.T) {
+	svc := &GatewayService{cfg: &config.Config{}}
+	inboundBody := []byte(`{"model":"claude-sonnet-4-5","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+
+	cases := []struct {
+		name      string
+		overrides map[string]any
+		wantErr   string
+	}{
+		{
+			name:      "max_tokens exceeds model limit after override",
+			overrides: map[string]any{"max_tokens": 64001},
+			wantErr:   "max_tokens: 64001 > 64000",
+		},
+		{
+			name:      "temperature out of range after override",
+			overrides: map[string]any{"temperature": 2},
+			wantErr:   "temperature: 2 is not in the allowed range [0, 1]",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run("messages_"+tc.name, func(t *testing.T) {
+			a := bodyOverrideTestAccount()
+			a.Credentials["api_key"] = "test-only-key"
+			a.Credentials[credKeyBodyOverrides] = tc.overrides
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(inboundBody))
+			c.Set("api_key", &APIKey{ID: 168})
+
+			_, _, err := svc.buildUpstreamRequest(context.Background(), c, a, inboundBody, "test-only-key", "api_key", "claude-sonnet-4-5", false, false)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.wantErr)
+		})
+
+		t.Run("passthrough_"+tc.name, func(t *testing.T) {
+			a := bodyOverrideTestAccount()
+			a.Credentials["api_key"] = "test-only-key"
+			a.Credentials[credKeyBodyOverrides] = tc.overrides
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(inboundBody))
+			c.Set("api_key", &APIKey{ID: 168})
+
+			_, _, err := svc.buildUpstreamRequestAnthropicAPIKeyPassthrough(context.Background(), c, a, inboundBody, "test-only-key")
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+}

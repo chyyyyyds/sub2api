@@ -8,7 +8,7 @@
       <p class="mt-2.5 truncate font-mono text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">
         {{ stats?.total_requests?.toLocaleString() || '0' }}
       </p>
-      <p class="mt-1.5 text-xs text-zinc-400 dark:text-dark-500">{{ t('usage.inSelectedRange') }}</p>
+      <p class="mt-1.5 text-xs text-zinc-600 dark:text-dark-400">{{ t('usage.inSelectedRange') }}</p>
     </div>
 
     <div class="card card-hover p-4 sm:p-5">
@@ -71,7 +71,7 @@
       <p class="mt-2.5 truncate font-mono text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">
         {{ formatDuration(stats?.average_duration_ms || 0) }}
       </p>
-      <p class="mt-1.5 text-xs text-zinc-400 dark:text-dark-500">{{ t('usage.inSelectedRange') }}</p>
+      <p class="mt-1.5 text-xs text-zinc-600 dark:text-dark-400">{{ t('usage.inSelectedRange') }}</p>
     </div>
   </div>
 </template>
