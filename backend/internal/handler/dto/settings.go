@@ -158,6 +158,8 @@ type SystemSettings struct {
 	SiteSubtitle                string `json:"site_subtitle"`
 	APIBaseURL                  string `json:"api_base_url"`
 	ContactInfo                 string `json:"contact_info"`
+	// SiteMarqueeText 顶部滚动公告文案（每行一条，留空表示隐藏顶部轮播条）。
+	SiteMarqueeText             string `json:"site_marquee_text" example:"官方QQ群：123456789（点击复制）"`
 	DocURL                      string `json:"doc_url"`
 	HomeContent                 string `json:"home_content"`
 	CompactHomeEnabled          bool   `json:"compact_home_enabled"`
@@ -406,6 +408,8 @@ type PublicSettings struct {
 	SiteSubtitle                        string                   `json:"site_subtitle"`
 	APIBaseURL                          string                   `json:"api_base_url"`
 	ContactInfo                         string                   `json:"contact_info"`
+	// SiteMarqueeText 顶部滚动公告文案（每行一条，留空表示隐藏顶部轮播条）。
+	SiteMarqueeText                     string                   `json:"site_marquee_text" example:"官方QQ群：123456789（点击复制）"`
 	DocURL                              string                   `json:"doc_url"`
 	HomeContent                         string                   `json:"home_content"`
 	CompactHomeEnabled                  bool                     `json:"compact_home_enabled"`

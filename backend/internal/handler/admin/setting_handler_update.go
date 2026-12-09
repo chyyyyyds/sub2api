@@ -162,6 +162,8 @@ type UpdateSettingsRequest struct {
 	SiteSubtitle                string  `json:"site_subtitle"`
 	APIBaseURL                  string  `json:"api_base_url"`
 	ContactInfo                 string  `json:"contact_info"`
+	// SiteMarqueeText 顶部滚动公告文案（每行一条）；省略时保持原值，传空字符串时关闭展示。
+	SiteMarqueeText             *string `json:"site_marquee_text" example:"官方QQ群：123456789（点击复制）"`
 	DocURL                      string  `json:"doc_url"`
 	HomeContent                 string  `json:"home_content"`
 	CompactHomeEnabled          bool    `json:"compact_home_enabled"`
@@ -1277,6 +1279,15 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	// 钱包购买入口独立保存，避免修改兑换码店铺时覆盖订阅购买页面。
+	siteMarqueeText := previousSettings.SiteMarqueeText
+	if req.SiteMarqueeText != nil {
+		// 统一换行符并去除首尾空白，避免仅输入空格时展示空白轮播条
+		siteMarqueeText = strings.TrimSpace(strings.ReplaceAll(*req.SiteMarqueeText, "\r\n", "\n"))
+		if len([]rune(siteMarqueeText)) > 4000 {
+			response.BadRequest(c, "site_marquee_text exceeds 4000 characters")
+			return
+		}
+	}
 	redeemCodePurchaseURL := previousSettings.RedeemCodePurchaseURL
 	if req.RedeemCodePurchaseURL != nil {
 		redeemCodePurchaseURL = strings.TrimSpace(*req.RedeemCodePurchaseURL)
@@ -1679,6 +1690,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SiteSubtitle:                           req.SiteSubtitle,
 		APIBaseURL:                             req.APIBaseURL,
 		ContactInfo:                            req.ContactInfo,
+		SiteMarqueeText:                        siteMarqueeText,
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
@@ -2352,6 +2364,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SiteSubtitle:                                           updatedSettings.SiteSubtitle,
 		APIBaseURL:                                             updatedSettings.APIBaseURL,
 		ContactInfo:                                            updatedSettings.ContactInfo,
+		SiteMarqueeText:                                        updatedSettings.SiteMarqueeText,
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,

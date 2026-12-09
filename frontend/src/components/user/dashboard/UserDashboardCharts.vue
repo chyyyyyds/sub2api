@@ -27,10 +27,9 @@
           <LoadingSpinner size="md" />
         </div>
         <h3 class="mb-4 text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
-        <div class="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
+        <div v-if="modelData" class="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
           <div class="h-44 w-44 shrink-0">
-            <Doughnut v-if="modelData" :data="modelData" :options="doughnutOptions" />
-            <div v-else class="flex h-full items-center justify-center text-xs text-zinc-400 dark:text-dark-500">{{ t('dashboard.noDataAvailable') }}</div>
+            <Doughnut :data="modelData" :options="doughnutOptions" />
           </div>
           <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
             <table class="w-full text-xs">
@@ -54,6 +53,9 @@
               </tbody>
             </table>
           </div>
+        </div>
+        <div v-else class="flex h-44 items-center justify-center text-xs text-zinc-400 dark:text-dark-500">
+          {{ t('dashboard.noDataAvailable') }}
         </div>
       </div>
 

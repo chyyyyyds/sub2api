@@ -513,6 +513,8 @@ export interface SystemSettings {
   /** 当前站点兑换码购买地址，留空时隐藏钱包入口。 */
   redeem_code_purchase_url: string;
   contact_info: string;
+  /** 顶部滚动公告条文案（每行一条，留空隐藏）。 */
+  site_marquee_text: string;
   doc_url: string;
   home_content: string;
   compact_home_enabled: boolean;
@@ -870,6 +872,8 @@ export interface UpdateSettingsRequest {
   /** 省略保持现值，空字符串清除购买入口。 */
   redeem_code_purchase_url?: string;
   contact_info?: string;
+  /** 顶部滚动公告条文案（每行一条，传空字符串关闭展示）。 */
+  site_marquee_text?: string;
   doc_url?: string;
   home_content?: string;
   compact_home_enabled?: boolean;

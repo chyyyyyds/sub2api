@@ -15,7 +15,7 @@
         <!-- Email / Legacy Username Input -->
         <div>
           <label for="email" class="input-label">
-            {{ t('auth.emailLabel') }}
+            {{ locale === 'zh' ? '邮箱或用户名' : 'Email or username' }}
           </label>
           <div class="relative">
             <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -31,7 +31,7 @@
               :disabled="authActionDisabled"
               class="input pl-9"
               :class="{ 'input-error': errors.email }"
-              :placeholder="t('auth.emailPlaceholder')"
+              :placeholder="locale === 'zh' ? '邮箱或用户名' : 'Email or username'"
             />
           </div>
         </div>
@@ -251,7 +251,7 @@ import type {
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { clearAllAffiliateReferralCodes } from '@/utils/oauthAffiliate'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
 
 // ==================== Router & Stores ====================
@@ -530,21 +530,18 @@ function validateForm(): boolean {
     return false
   }
 
-  // Email validation
+  // 登录标识允许邮箱或迁移前的原用户名，不套用注册邮箱校验规则。
   if (!formData.email.trim()) {
-    errors.email = t('auth.emailRequired')
+    errors.email = locale.value === 'zh' ? '请输入邮箱或用户名' : 'Enter your email or username'
     isValid = false
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-    errors.email = t('auth.invalidEmail')
+  } else if (formData.email.trim().length > 255) {
+    errors.email = locale.value === 'zh' ? '邮箱或用户名过长' : 'Email or username is too long'
     isValid = false
   }
 
-  // Password validation
+  // Password validation（兼容迁移老账号密码长度，不做前端 6 位强拦截）
   if (!formData.password) {
     errors.password = t('auth.passwordRequired')
-    isValid = false
-  } else if (formData.password.length < 6) {
-    errors.password = t('auth.passwordMinLength')
     isValid = false
   }
 

@@ -243,6 +243,8 @@ export interface PublicSettings {
   site_subtitle: string
   api_base_url: string
   contact_info: string
+  /** 顶部滚动公告文案（每行一条，留空不展示） */
+  site_marquee_text?: string
   doc_url: string
   home_content: string
   compact_home_enabled: boolean

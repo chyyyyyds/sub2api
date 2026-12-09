@@ -20,14 +20,14 @@
         {{ formatTokens(stats?.total_tokens || 0) }}
       </p>
       <p class="mt-1.5 flex flex-wrap items-center gap-x-1 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-dark-400">
-        <span>{{ t('usage.in') }} {{ formatTokens(stats?.total_input_tokens || 0) }}</span>
+        <span>{{ t('usage.in') }}: {{ formatTokens(stats?.total_input_tokens || 0) }}</span>
         <span>·</span>
-        <span>{{ t('usage.out') }} {{ formatTokens(stats?.total_output_tokens || 0) }}</span>
+        <span>{{ t('usage.out') }}: {{ formatTokens(stats?.total_output_tokens || 0) }}</span>
         <span>·</span>
         <HelpTooltip width-class="w-56">
           <template #trigger>
             <span class="inline-flex cursor-help items-center gap-0.5 underline decoration-zinc-300 decoration-dotted underline-offset-2 dark:decoration-dark-600">
-              <span>{{ cacheLabel() }} {{ formatTokens(stats?.total_cache_tokens || 0) }}</span>
+              <span>{{ cacheLabel() }}: {{ formatTokens(stats?.total_cache_tokens || 0) }}</span>
             </span>
           </template>
           <span class="mb-2 block font-sans font-medium">{{ cacheDetailLabel() }}</span>

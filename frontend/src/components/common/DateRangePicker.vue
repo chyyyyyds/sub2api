@@ -351,13 +351,13 @@ onUnmounted(() => {
 }
 
 .date-picker-dropdown {
-  @apply absolute left-0 z-[100] mt-2;
+  /* 移动端采用视口左右留白定位，避免按钮偏右时 320px 弹层撑出横向滚动条 */
+  @apply fixed left-4 right-4 z-[100] mt-2 sm:absolute sm:left-0 sm:right-auto sm:min-w-[320px];
   @apply bg-white dark:bg-dark-800;
   @apply rounded-xl;
   @apply border border-gray-200 dark:border-dark-700;
   @apply shadow-lg shadow-black/10 dark:shadow-black/30;
   @apply overflow-hidden;
-  @apply min-w-[320px];
 }
 
 .date-picker-presets {

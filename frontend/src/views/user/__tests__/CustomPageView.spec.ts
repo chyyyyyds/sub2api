@@ -86,11 +86,13 @@ describe('custom page open button', () => {
     expect(wrapper.get('iframe').attributes('src')).toContain('https://example.com/docs')
   })
 
-  it('preserves the embedded URL, secure link attributes, and normal clicks with small pointer movements', async () => {
+  it('keeps cross-origin URLs clean without leaking auth tokens while preserving click behavior', async () => {
     const { wrapper, button } = mountEmbed()
-    expect(button.href).toBe(wrapper.get('iframe').attributes('src'))
-    expect(button.href).toContain('user_id=7')
-    expect(button.href).toContain('token=test-token')
+    expect(button.href).toBe('https://example.com/docs')
+    expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/docs')
+    expect(wrapper.get('iframe').attributes('referrerpolicy')).toBe('no-referrer')
+    expect(button.href).not.toContain('user_id=')
+    expect(button.href).not.toContain('token=')
     expect(button.target).toBe('_blank')
     expect(button.rel).toBe('noopener noreferrer')
     await pointer(button, 'pointerdown', 700, 24)
@@ -99,6 +101,17 @@ describe('custom page open button', () => {
     expect(button.style.left).toBe('')
     expect(click(button).defaultPrevented).toBe(false)
     expect(click(button, 0).defaultPrevented).toBe(false)
+  })
+
+  it('attaches embedded auth context when explicitly opted in via sub2api_embed=1', () => {
+    appStore.cachedPublicSettings.custom_menu_items = [
+      { id: 'docs', url: 'https://example.com/docs?sub2api_embed=1' },
+    ]
+    const { wrapper, button } = mountEmbed()
+    expect(button.href).toBe(wrapper.get('iframe').attributes('src'))
+    expect(button.href).toContain('user_id=7')
+    expect(button.href).toContain('token=test-token')
+    expect(wrapper.get('iframe').attributes('referrerpolicy')).toBeUndefined()
   })
 
   it('captures the pointer across iframe content and suppresses only the click following a drag', async () => {

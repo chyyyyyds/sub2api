@@ -342,3 +342,25 @@ func TestUpdateSettingsWithAuthSourceDefaults_NegativeQuotaRejected(t *testing.T
 	require.Error(t, err, "expected error for negative quota")
 	require.Equal(t, "INVALID_DEFAULT_PLATFORM_QUOTA", infraerrors.Reason(err))
 }
+
+func TestParseSettings_FiltersRetiredPlatformQuotas(t *testing.T) {
+	raw := `{"anthropic":{"daily":10,"weekly":null,"monthly":null},"video":{"daily":null,"weekly":null,"monthly":null}}`
+	svc := newSettingServiceForPlatformQuotaTest(map[string]string{
+		SettingKeyDefaultPlatformQuotas:       raw,
+		"auth_source_default_email_platform_quotas": raw,
+	})
+
+	got, err := svc.GetAllSettings(context.Background())
+	require.NoError(t, err)
+	require.Contains(t, got.DefaultPlatformQuotas, "anthropic")
+	require.NotContains(t, got.DefaultPlatformQuotas, "video")
+
+	authDefaults, err := svc.GetAuthSourceDefaultSettings(context.Background())
+	require.NoError(t, err)
+	require.Contains(t, authDefaults.Email.PlatformQuotas, "anthropic")
+	require.NotContains(t, authDefaults.Email.PlatformQuotas, "video")
+
+	// 回写读取结果不应触发 INVALID_DEFAULT_PLATFORM_QUOTA
+	err = svc.UpdateSettingsWithAuthSourceDefaults(context.Background(), got, authDefaults)
+	require.NoError(t, err)
+}

@@ -370,6 +370,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		SiteSubtitle:                           s.getStringOrDefault(settings, SettingKeySiteSubtitle, "Subscription to API Conversion Platform"),
 		APIBaseURL:                             settings[SettingKeyAPIBaseURL],
 		ContactInfo:                            settings[SettingKeyContactInfo],
+		SiteMarqueeText:                        strings.TrimSpace(settings[SettingKeySiteMarqueeText]),
 		DocURL:                                 settings[SettingKeyDocURL],
 		HomeContent:                            settings[SettingKeyHomeContent],
 		CompactHomeEnabled:                     settings[SettingKeyCompactHomeEnabled] == "true",
@@ -982,12 +983,13 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	}
 
 	// 系统层默认 platform quota（修复 Bug B：parseSettings 不填充导致回显恒为 nil）
+	// 同时过滤历史已下线平台（如旧库遗留的 video），避免回显后保存设置触发 unknown platform 400。
 	if raw := settings[SettingKeyDefaultPlatformQuotas]; raw != "" {
 		parsed := map[string]*DefaultPlatformQuotaSetting{}
 		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
 			slog.Warn("[Setting] parseSettings: unmarshal default_platform_quotas failed", "error", err)
 		} else {
-			result.DefaultPlatformQuotas = parsed
+			result.DefaultPlatformQuotas = filterAllowedDefaultPlatformQuotas(parsed)
 		}
 	}
 	result.AccountSchedulingThresholds = defaultAccountSchedulingThresholds()
@@ -1258,11 +1260,27 @@ func parseProviderDefaultGrantSettings(settings map[string]string, keys authSour
 		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
 			slog.Warn("[Setting] parseProviderDefaultGrantSettings: unmarshal auth source platform quotas failed", "source", keys.source, "error", err)
 		} else {
-			result.PlatformQuotas = parsed
+			result.PlatformQuotas = filterAllowedDefaultPlatformQuotas(parsed)
 		}
 	}
 
 	return result
+}
+
+// filterAllowedDefaultPlatformQuotas 剔除历史下线/未注册的平台键（例如旧版本遗留的 video），
+// 防止旧库升级后读取回显并在管理员保存设置时被白名单校验拦截。
+func filterAllowedDefaultPlatformQuotas(input map[string]*DefaultPlatformQuotaSetting) map[string]*DefaultPlatformQuotaSetting {
+	if input == nil {
+		return nil
+	}
+	filtered := make(map[string]*DefaultPlatformQuotaSetting, len(input))
+	for platform, quota := range input {
+		if !IsAllowedQuotaPlatform(platform) {
+			continue
+		}
+		filtered[platform] = quota
+	}
+	return filtered
 }
 
 func writeProviderDefaultGrantUpdates(updates map[string]string, keys authSourceDefaultKeySet, settings ProviderDefaultGrantSettings) {

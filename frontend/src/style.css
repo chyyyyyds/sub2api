@@ -515,7 +515,7 @@
 
   /* ============ 侧边栏（Linear 极简风） ============ */
   .sidebar {
-    @apply fixed inset-y-0 left-0 z-40;
+    @apply fixed inset-y-0 left-0 z-50;
     @apply w-64 bg-white dark:bg-dark-950;
     @apply border-r border-zinc-200/90 dark:border-dark-800;
     @apply flex flex-col;

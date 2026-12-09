@@ -1,9 +1,9 @@
 <template>
   <AppLayout>
     <div class="space-y-6 pb-12">
-      <!-- 极简高质感吸顶标题与筛选工具栏 -->
+      <!-- 极简高质感吸顶标题与筛选工具栏（仅桌面端吸顶，避免移动端多行筛选项占满近半屏） -->
       <section
-        class="card sticky top-14 z-20 p-0 backdrop-blur-md supports-[backdrop-filter]:bg-white/90 dark:supports-[backdrop-filter]:bg-dark-900/90"
+        class="card p-0 backdrop-blur-md supports-[backdrop-filter]:bg-white/90 dark:supports-[backdrop-filter]:bg-dark-900/90 lg:sticky lg:top-14 lg:z-20"
       >
         <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200/80 px-5 py-3.5 dark:border-dark-800">
           <div class="min-w-0">
@@ -89,8 +89,8 @@
           </div>
         </div>
 
-        <!-- Single compact toolbar row: range · filters · view controls -->
-        <div class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
+        <!-- 紧凑筛选工具栏：窄屏自动换行，避免右侧健康维度标签被裁切 -->
+        <div class="monitor-toolbar flex flex-wrap items-center gap-1.5 px-4 py-3 sm:gap-2 sm:px-5">
           <div
             class="tabs inline-flex shrink-0"
             role="group"
@@ -664,8 +664,26 @@ const matrixRows = computed(() => {
 function csv(value: unknown) {
   return typeof value === 'string' ? value.split(',').filter(Boolean) : []
 }
+// 默认使用 24h 时间窗口，避免低峰期 90m 出现大片无样本灰格
 function parseRange(value: unknown): MonitorRange {
-  return ['90m', '24h', '7d', '30d'].includes(String(value)) ? (value as MonitorRange) : '90m'
+  return ['90m', '24h', '7d', '30d'].includes(String(value)) ? (value as MonitorRange) : '24h'
+}
+
+// 仅在首次打开页面且 URL 未显式指定 range 时，允许无样本窗口自动放宽（24h -> 7d -> 30d）
+let autoRangeFallbackActive = !['90m', '24h', '7d', '30d'].includes(String(route.query.range ?? ''))
+const AUTO_RANGE_FALLBACK_NEXT: Partial<Record<MonitorRange, MonitorRange>> = {
+  '24h': '7d',
+  '7d': '30d',
+}
+
+function hasSampledMatrixBuckets(data: MonitorMatrixResponse | null): boolean {
+  if (!data?.items?.length) return false
+  return data.items.some((row) =>
+    (row.buckets || []).some((bucket) => {
+      const overall = bucket.health?.overall
+      return Boolean(overall && overall !== 'unknown')
+    })
+  )
 }
 function parseMatrixGroupBy(value: unknown): MonitorMatrixGroupBy {
   const allowed: MonitorMatrixGroupBy[] = [
@@ -724,6 +742,19 @@ async function loadMetrics(signal?: AbortSignal, id = sequence) {
   if (id !== sequence) return
   snapshot.value = nextSnapshot
   matrix.value = nextMatrix
+
+  // 首次自动加载且当前窗口全部无样本时，自动向更宽窗口回退一次（不覆盖用户手动选择）
+  if (autoRangeFallbackActive && !hasDimensionFilter.value && !hasSampledMatrixBuckets(nextMatrix)) {
+    const nextRange = AUTO_RANGE_FALLBACK_NEXT[filter.value.range]
+    if (nextRange) {
+      filter.value.range = nextRange
+      return
+    }
+    autoRangeFallbackActive = false
+  } else if (hasSampledMatrixBuckets(nextMatrix)) {
+    autoRangeFallbackActive = false
+  }
+
   scheduleAutoRefresh()
   await loadTab(signal, id)
 }
@@ -797,6 +828,7 @@ async function loadTab(signal?: AbortSignal, id = sequence) {
   }
 }
 function setRange(value: MonitorRange) {
+  autoRangeFallbackActive = false
   filter.value.range = value
 }
 function clearDimensions() {

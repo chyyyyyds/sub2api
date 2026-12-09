@@ -181,7 +181,7 @@
   <transition name="fade">
     <div
       v-if="mobileOpen"
-      class="fixed inset-0 z-30 bg-black/50 lg:hidden"
+      class="fixed inset-0 z-40 bg-black/50 lg:hidden"
       @click="closeMobile"
     ></div>
   </transition>
@@ -744,7 +744,8 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     ...customMenuItemsForUser.value.map((item): NavItem => ({
       path: `/custom/${item.id}`,
       label: item.label,
-      icon: null,
+      // 未配置自定义 SVG 图标时回退默认地球图标，保证侧边栏图文左对齐
+      icon: GlobeIcon,
       iconSvg: item.icon_svg,
     })),
   )

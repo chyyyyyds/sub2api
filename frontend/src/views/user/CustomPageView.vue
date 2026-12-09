@@ -114,8 +114,42 @@
             <Icon name="externalLink" size="sm" class="mr-1.5" :stroke-width="2" />
             {{ t('customPage.openInNewTab') }}
           </a>
+          <!-- 外链内嵌页面缩放控制条（默认桌面端 80% 适配完整首屏，支持微调并记忆） -->
+          <div
+            v-if="isCrossOriginEmbed"
+            class="custom-zoom-toolbar"
+          >
+            <button
+              type="button"
+              class="custom-zoom-btn"
+              :disabled="embedZoom <= EMBED_ZOOM_MIN"
+              title="缩小页面"
+              @click="adjustEmbedZoom(-0.05)"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              class="custom-zoom-label"
+              title="重置缩放"
+              @click="resetEmbedZoom"
+            >
+              {{ Math.round(embedZoom * 100) }}%
+            </button>
+            <button
+              type="button"
+              class="custom-zoom-btn"
+              :disabled="embedZoom >= EMBED_ZOOM_MAX"
+              title="放大页面"
+              @click="adjustEmbedZoom(0.05)"
+            >
+              +
+            </button>
+          </div>
           <iframe
             :src="embeddedUrl"
+            :referrerpolicy="isCrossOriginEmbed ? 'no-referrer' : undefined"
+            :style="embedFrameStyle"
             class="custom-embed-frame"
             allowfullscreen
           ></iframe>
@@ -128,7 +162,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useResizeObserver } from '@vueuse/core'
+import { useResizeObserver, useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
@@ -242,15 +276,106 @@ const markdownSlug = computed(() => {
 
 const isMarkdownMode = computed(() => !!markdownSlug.value)
 
+// 仅对同源内嵌子应用（或显式携带 sub2api_embed=1 的可信页面）附加用户态与来源查询参数，
+// 避免向第三方外链店铺透传 JWT token，也避免 src_host/src_url 触发宝塔等外部 WAF 拦截。
+const isCrossOriginEmbed = computed(() => {
+  const raw = menuItem.value?.url?.trim() || ''
+  if (!raw || isMarkdownMode.value || typeof window === 'undefined') return false
+  try {
+    const parsed = new URL(raw)
+    if (parsed.searchParams.get('sub2api_embed') === '1') return false
+    return parsed.origin !== window.location.origin
+  } catch {
+    return false
+  }
+})
+
 const embeddedUrl = computed(() => {
   if (!menuItem.value || isMarkdownMode.value) return ''
+  const raw = menuItem.value.url?.trim() || ''
+  if (!raw) return ''
+  if (isCrossOriginEmbed.value) {
+    return raw
+  }
   return buildEmbeddedUrl(
-    menuItem.value.url,
+    raw,
     authStore.user?.id,
     authStore.token,
     pageTheme.value,
     locale.value,
   )
+})
+
+// 跨域外链内嵌默认缩放比例：桌面端按 80% 缩小以完整展示首屏内容并避免横向滚动条，移动端保持 100%
+const EMBED_ZOOM_MIN = 0.6
+const EMBED_ZOOM_MAX = 1.0
+const EMBED_ZOOM_DESKTOP_DEFAULT = 0.8
+
+function getDefaultEmbedZoom(): number {
+  if (typeof window === 'undefined') return 1
+  return window.innerWidth >= 1024 ? EMBED_ZOOM_DESKTOP_DEFAULT : 1
+}
+
+function getZoomStorageKey(id: string): string {
+  return `sub2api:custom-embed-zoom:${id}`
+}
+
+function loadSavedEmbedZoom(id: string): number {
+  const fallback = getDefaultEmbedZoom()
+  if (typeof window === 'undefined' || !id) return fallback
+  try {
+    const raw = window.localStorage.getItem(getZoomStorageKey(id))
+    const parsed = raw ? Number(raw) : NaN
+    if (Number.isFinite(parsed) && parsed >= EMBED_ZOOM_MIN && parsed <= EMBED_ZOOM_MAX) {
+      return Math.round(parsed * 100) / 100
+    }
+  } catch {
+    // 忽略本地存储读取异常
+  }
+  return fallback
+}
+
+const embedZoom = ref<number>(loadSavedEmbedZoom(menuItemId.value))
+
+watch(menuItemId, (id) => {
+  embedZoom.value = loadSavedEmbedZoom(id)
+})
+
+function persistEmbedZoom(value: number) {
+  const clamped = Math.min(EMBED_ZOOM_MAX, Math.max(EMBED_ZOOM_MIN, Math.round(value * 100) / 100))
+  embedZoom.value = clamped
+  if (typeof window !== 'undefined' && menuItemId.value) {
+    try {
+      window.localStorage.setItem(getZoomStorageKey(menuItemId.value), String(clamped))
+    } catch {
+      // 忽略本地存储写入异常
+    }
+  }
+}
+
+function adjustEmbedZoom(delta: number) {
+  persistEmbedZoom(embedZoom.value + delta)
+}
+
+function resetEmbedZoom() {
+  persistEmbedZoom(getDefaultEmbedZoom())
+}
+
+const { width: viewportWidth } = useWindowSize()
+
+const embedFrameStyle = computed(() => {
+  // 移动端或小屏（<1024px）始终按 100% 原生比例展示，窗口缩小时即时恢复
+  if (!isCrossOriginEmbed.value || viewportWidth.value < 1024 || embedZoom.value >= 0.999) {
+    return undefined
+  }
+  const scale = embedZoom.value
+  const inversePercent = `${(100 / scale).toFixed(4)}%`
+  return {
+    width: inversePercent,
+    height: inversePercent,
+    transform: `scale(${scale})`,
+    transformOrigin: '0 0',
+  }
 })
 
 const isValidUrl = computed(() => {
@@ -455,7 +580,8 @@ onUnmounted(() => {
 <style scoped>
 .custom-page-layout {
   @apply flex flex-col;
-  height: calc(100vh - 64px - 4rem);
+  min-height: 480px;
+  height: calc(100vh - 128px);
 }
 
 .toc-sidebar {
@@ -526,6 +652,18 @@ onUnmounted(() => {
 .custom-open-fab {
   @apply absolute right-3 top-3 z-10 w-max max-w-full touch-none select-none transition-colors;
   @apply shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/80 dark:supports-[backdrop-filter]:bg-dark-800/80;
+}
+
+.custom-zoom-toolbar {
+  @apply absolute bottom-3 right-4 z-10 hidden items-center gap-0.5 rounded-lg border border-zinc-200/90 bg-white/90 p-0.5 text-xs shadow-sm backdrop-blur dark:border-dark-600 dark:bg-dark-800/90 lg:inline-flex;
+}
+
+.custom-zoom-btn {
+  @apply flex h-6 w-6 items-center justify-center rounded-md font-medium text-zinc-700 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-dark-700;
+}
+
+.custom-zoom-label {
+  @apply min-w-[42px] rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-dark-700;
 }
 
 .custom-embed-frame {

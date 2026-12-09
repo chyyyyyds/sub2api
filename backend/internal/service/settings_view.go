@@ -156,6 +156,7 @@ type SystemSettings struct {
 	SiteSubtitle                string
 	APIBaseURL                  string
 	ContactInfo                 string
+	SiteMarqueeText             string // 顶部滚动公告文案（每行一条，留空隐藏）
 	DocURL                      string
 	HomeContent                 string
 	CompactHomeEnabled          bool
@@ -362,6 +363,7 @@ type PublicSettings struct {
 	SiteSubtitle                        string
 	APIBaseURL                          string
 	ContactInfo                         string
+	SiteMarqueeText                     string // 顶部滚动公告文案（每行一条，留空隐藏）
 	DocURL                              string
 	HomeContent                         string
 	CompactHomeEnabled                  bool

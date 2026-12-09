@@ -1,6 +1,6 @@
 <template>
-  <!-- Row 1: Core Stats（极简高对比 KPI 卡片） -->
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <!-- Row 1: Core Stats（极简高对比 KPI 卡片；手机端单列避免数值被省略号截断） -->
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
     <!-- Balance -->
     <div v-if="!isSimple" class="card card-hover p-4 sm:p-5">
       <div class="flex items-center justify-between">
@@ -60,7 +60,7 @@
   </div>
 
   <!-- Row 2: Token & Latency Stats -->
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
     <!-- Today Tokens -->
     <div class="card p-4 sm:p-5">
       <div class="flex items-center justify-between">

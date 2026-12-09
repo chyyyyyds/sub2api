@@ -6709,6 +6709,74 @@
                 </p>
               </div>
 
+              <!-- 顶部滚动公告条（两列多行配置：展示内容 + 可选点击复制内容） -->
+              <div>
+                <label
+                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                  {{ t("admin.settings.site.siteMarqueeText") }}
+                </label>
+
+                <!-- 列标题（桌面端显示） -->
+                <div class="mb-1.5 hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] items-center gap-2 px-0.5 text-xs font-medium text-gray-500 dark:text-gray-400 sm:grid">
+                  <span>{{ t("admin.settings.site.siteMarqueeDisplayCol") }}</span>
+                  <span>{{ t("admin.settings.site.siteMarqueeCopyCol") }}</span>
+                  <span class="w-[68px]"></span>
+                </div>
+
+                <!-- 多行两列配置项，最后一行末尾带 + 按钮 -->
+                <div class="space-y-2">
+                  <div
+                    v-for="(row, idx) in siteMarqueeRows"
+                    :key="idx"
+                    class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]"
+                  >
+                    <input
+                      v-model="row.text"
+                      type="text"
+                      maxlength="500"
+                      class="input text-sm"
+                      :placeholder="t('admin.settings.site.siteMarqueeDisplayPlaceholder')"
+                    />
+                    <input
+                      v-model="row.copyValue"
+                      type="text"
+                      maxlength="300"
+                      class="input font-mono text-sm"
+                      :placeholder="t('admin.settings.site.siteMarqueeCopyPlaceholder')"
+                    />
+                    <div class="flex w-[68px] shrink-0 items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-400 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-500 dark:border-dark-600 dark:hover:border-red-800 dark:hover:bg-red-900/20 dark:hover:text-red-400"
+                        :title="t('common.delete')"
+                        @click="removeSiteMarqueeRow(idx)"
+                      >
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                      <button
+                        v-if="idx === siteMarqueeRows.length - 1"
+                        type="button"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg border border-primary-300 bg-primary-50 text-primary-600 transition-colors hover:bg-primary-100 dark:border-primary-700/60 dark:bg-primary-900/20 dark:text-primary-400 dark:hover:bg-primary-900/40"
+                        :title="t('admin.settings.site.siteMarqueeAddRow')"
+                        @click="addSiteMarqueeRow"
+                      >
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                      </button>
+                      <span v-else class="inline-block h-8 w-8"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.site.siteMarqueeTextHint") }}
+                </p>
+              </div>
+
               <!-- Doc URL -->
               <div>
                 <label
@@ -9032,6 +9100,11 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
+import {
+  parseSiteMarqueeItems,
+  serializeSiteMarqueeItems,
+  type SiteMarqueeItem,
+} from "@/utils/siteMarquee";
 import { useI18n } from "vue-i18n";
 import { adminAPI } from "@/api";
 import {
@@ -9872,6 +9945,7 @@ const form = reactive<SettingsForm>({
   api_base_url: "",
   redeem_code_purchase_url: "",
   contact_info: "",
+  site_marquee_text: "",
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -11096,6 +11170,29 @@ const codexSyncedVersionLabel = computed(() => {
   });
 });
 
+// 顶部滚动公告两列多行编辑器状态（始终至少保留 1 行空输入以便直接录入）
+const siteMarqueeRows = ref<SiteMarqueeItem[]>([{ text: "", copyValue: "" }]);
+
+function syncSiteMarqueeRowsFromRaw(raw: string): void {
+  const parsed = parseSiteMarqueeItems(raw);
+  siteMarqueeRows.value =
+    parsed.length > 0
+      ? parsed.map((item) => ({ text: item.text, copyValue: item.copyValue }))
+      : [{ text: "", copyValue: "" }];
+}
+
+function addSiteMarqueeRow(): void {
+  siteMarqueeRows.value.push({ text: "", copyValue: "" });
+}
+
+function removeSiteMarqueeRow(index: number): void {
+  if (siteMarqueeRows.value.length <= 1) {
+    siteMarqueeRows.value = [{ text: "", copyValue: "" }];
+    return;
+  }
+  siteMarqueeRows.value.splice(index, 1);
+}
+
 const claudeSyncedVersionLabel = computed(() => {
   const synced = form.claude_code_client_version_synced?.trim();
   if (!synced) return "";
@@ -11122,6 +11219,7 @@ async function loadSettings() {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
     syncCaptchaProviderSelection();
+    syncSiteMarqueeRowsFromRaw(form.site_marquee_text);
     if (!form.claude_oauth_system_prompt_blocks?.trim()) {
       form.claude_oauth_system_prompt_blocks =
         defaultClaudeOAuthSystemPromptBlocks;
@@ -11586,6 +11684,7 @@ async function saveSettings() {
       api_base_url: form.api_base_url,
       redeem_code_purchase_url: form.redeem_code_purchase_url,
       contact_info: form.contact_info,
+      site_marquee_text: serializeSiteMarqueeItems(siteMarqueeRows.value),
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,

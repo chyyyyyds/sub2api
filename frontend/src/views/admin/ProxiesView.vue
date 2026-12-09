@@ -36,8 +36,8 @@
             />
           </div>
 
-          <!-- Right: All action buttons -->
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <!-- Right: All action buttons（窄屏自动整组换行，避免被挤压成窄竖列导致文字裁切） -->
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
             <button
               @click="loadProxies"
               :disabled="loading"

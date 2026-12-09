@@ -44,11 +44,11 @@
           class="transition-colors hover:bg-gray-50/40 dark:hover:bg-dark-800/40"
           :class="{ 'border-t border-gray-100/70 dark:border-dark-700/50': secIdx > 0 }"
         >
-          <!-- 渠道名：只在第一行渲染并用 rowspan 纵向合并 -->
+          <!-- 渠道名：只在第一行渲染并用 rowspan 纵向合并，统一顶部对齐避免高行错位 -->
           <td
             v-if="secIdx === 0"
             :rowspan="channel.platforms.length"
-            class="px-4 py-3 text-center align-middle font-medium text-gray-900 dark:text-white"
+            class="px-4 py-3 text-left align-top font-medium text-gray-900 dark:text-white"
           >
             {{ channel.name }}
           </td>
@@ -57,7 +57,7 @@
           <td
             v-if="secIdx === 0"
             :rowspan="channel.platforms.length"
-            class="px-4 py-3 align-middle text-xs text-gray-500 dark:text-gray-400"
+            class="px-4 py-3 align-top text-xs text-gray-500 dark:text-gray-400"
           >
             <template v-if="channel.description">{{ channel.description }}</template>
             <span v-else class="text-gray-400">-</span>
