@@ -33,7 +33,7 @@ export default {
           900: '#18181b',
           950: '#09090b'
         },
-        // 深色模式背景 - 高对比炭黑系（Zinc / Obsidian）
+        // 深色模式背景 - 高对比炭黑系（Zinc / Obsidian，保持原版不动）
         dark: {
           50: '#fafafa',
           100: '#f4f4f5',
@@ -46,6 +46,23 @@ export default {
           800: '#18181b',
           900: '#111114',
           950: '#09090b'
+        },
+        // 浅色模式主题色板 - VGN 蜻蜓3 Mini 蓝紫（克制清爽）
+        dragonfly: {
+          mist: '#f6f8fd',
+          surface: '#f8faff',
+          border: '#e3e8f6',
+          borderStrong: '#cbd5ee',
+          ice: '#c4dcef',
+          iceSoft: '#e6f1fc',
+          lavender: '#cbb6eb',
+          lavenderSoft: '#f1eafb',
+          navy: '#26346e',
+          navyHover: '#1e2a5c',
+          ink: '#1c2446',
+          muted: '#6a7596',
+          mint: '#56d966',
+          mintSoft: '#e8fae9'
         }
       },
       fontFamily: {
@@ -72,12 +89,12 @@ export default {
         ]
       },
       boxShadow: {
-        glass: '0 8px 30px rgba(9, 9, 11, 0.08)',
-        'glass-sm': '0 2px 10px rgba(9, 9, 11, 0.05)',
-        glow: '0 1px 2px rgba(9, 9, 11, 0.06)',
-        'glow-lg': '0 4px 16px rgba(79, 70, 229, 0.16)',
-        card: '0 1px 2px rgba(9, 9, 11, 0.04)',
-        'card-hover': '0 6px 20px -4px rgba(9, 9, 11, 0.08), 0 1px 2px rgba(9, 9, 11, 0.04)',
+        glass: '0 8px 30px rgba(38, 52, 110, 0.09)',
+        'glass-sm': '0 2px 10px rgba(38, 52, 110, 0.06)',
+        glow: '0 1px 2px rgba(38, 52, 110, 0.06)',
+        'glow-lg': '0 4px 16px rgba(38, 52, 110, 0.16)',
+        card: '0 1px 3px rgba(38, 52, 110, 0.05)',
+        'card-hover': '0 8px 22px -6px rgba(38, 52, 110, 0.11), 0 1px 3px rgba(38, 52, 110, 0.05)',
         'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.08)'
       },
       backgroundImage: {

@@ -2,12 +2,12 @@
   <AppLayout>
     <div class="space-y-6">
       <!-- 顶部极简欢迎与高频入口栏（零新增接口，复用现有路由与用户态） -->
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200/80 pb-5 dark:border-dark-800">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9F7] pb-5 dark:border-dark-800">
         <div class="min-w-0">
-          <h2 class="text-xl font-semibold tracking-tight text-zinc-950 dark:text-white">
+          <h2 class="text-xl font-semibold tracking-tight text-[#1C2446] dark:text-white">
             {{ user?.username || user?.email || t('dashboard.title') }}
           </h2>
-          <p class="mt-1 text-xs text-zinc-500 dark:text-dark-400">
+          <p class="mt-1 text-xs text-[#6A7596] dark:text-dark-400">
             {{ t('dashboard.welcomeMessage') }}
           </p>
         </div>

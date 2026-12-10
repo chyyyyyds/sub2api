@@ -183,7 +183,8 @@ describe('ModelDistributionChart', () => {
       'Others',
     ])
     expect(chartData.datasets[0].data).toEqual([12, 8, 0, 10])
-    expect(chartData.datasets[0].backgroundColor[0]).toBe('#3b82f6')
+    // 浅色模式使用 VGN 蜻蜓蓝紫（克制清爽）冰川蓝作为首色
+    expect(chartData.datasets[0].backgroundColor[0]).toBe('#6BAEEB')
     expect(chartData.datasets[0].backgroundColor[3]).toBe('#94a3b8')
     expect(chartData.datasets[0].backgroundColor[3]).not.toBe(chartData.datasets[0].backgroundColor[0])
 
@@ -197,5 +198,26 @@ describe('ModelDistributionChart', () => {
     expect(rows[3].text()).toContain('4')
     expect(rows[3].text()).toContain('400')
     expect(rows[3].text()).toContain('$10.00')
+  })
+
+  it('keeps the original dark palette when dark mode is active', () => {
+    document.documentElement.classList.add('dark')
+    try {
+      const wrapper = mount(ModelDistributionChart, {
+        props: {
+          modelStats,
+        },
+        global: {
+          stubs: {
+            LoadingSpinner: true,
+          },
+        },
+      })
+
+      const chartData = JSON.parse(wrapper.find('.chart-data').text())
+      expect(chartData.datasets[0].backgroundColor[0]).toBe('#3b82f6')
+    } finally {
+      document.documentElement.classList.remove('dark')
+    }
   })
 })

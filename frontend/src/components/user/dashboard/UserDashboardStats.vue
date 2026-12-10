@@ -135,8 +135,8 @@
         :class="[
           'rounded-lg border p-3.5 transition-colors',
           item.isOther
-            ? 'border-dashed border-zinc-300 bg-zinc-50/70 dark:border-dark-600 dark:bg-dark-800/30'
-            : 'border-zinc-200/90 bg-zinc-50/40 hover:border-zinc-300 dark:border-dark-700 dark:bg-dark-950/40 dark:hover:border-dark-600'
+            ? 'border-dashed border-[#CBD5EE] bg-[#F7F9FE] dark:border-dark-600 dark:bg-dark-800/30'
+            : 'border-[#E3E8F6] bg-[#F8FAFF] hover:border-[#C4DCEF] dark:border-dark-700 dark:bg-dark-950/40 dark:hover:border-dark-600'
         ]"
       >
         <div class="flex items-center justify-between">

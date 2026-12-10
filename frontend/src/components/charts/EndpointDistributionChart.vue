@@ -146,6 +146,11 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { EndpointStat, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
+import {
+  DARK_ORIGINAL_CHART_PALETTE,
+  DRAGONFLY_LIGHT_CHART_PALETTE,
+  useIsDarkMode
+} from '@/composables/useThemeMode'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -218,20 +223,10 @@ const toggleBreakdown = async (endpoint: string) => {
   }
 }
 
-const chartColors = [
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#ef4444',
-  '#8b5cf6',
-  '#ec4899',
-  '#14b8a6',
-  '#f97316',
-  '#6366f1',
-  '#84cc16',
-  '#06b6d4',
-  '#a855f7'
-]
+const isDarkMode = useIsDarkMode()
+const activeChartColors = computed(() =>
+  isDarkMode.value ? DARK_ORIGINAL_CHART_PALETTE : DRAGONFLY_LIGHT_CHART_PALETTE
+)
 
 const displayEndpointStats = computed(() => {
   const sourceStats = props.source === 'upstream'
@@ -255,7 +250,7 @@ const chartData = computed(() => {
         data: displayEndpointStats.value.map((item) =>
           props.metric === 'actual_cost' ? item.actual_cost : item.total_tokens
         ),
-        backgroundColor: chartColors.slice(0, displayEndpointStats.value.length),
+        backgroundColor: activeChartColors.value.slice(0, displayEndpointStats.value.length),
         borderWidth: 0
       }
     ]

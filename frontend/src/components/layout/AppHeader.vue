@@ -1,5 +1,5 @@
 <template>
-  <header class="glass sticky top-0 z-30 border-b border-zinc-200/80 dark:border-dark-800">
+  <header class="glass sticky top-0 z-30 border-b border-[#E4E9F7] dark:border-dark-800">
     <div class="mx-auto flex h-14 max-w-[1480px] items-center justify-between gap-2 px-3 sm:px-5 md:px-6 lg:px-8">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -12,10 +12,10 @@
         </button>
 
         <div class="hidden items-baseline gap-2.5 lg:flex">
-          <h1 class="text-[15px] font-semibold tracking-tight text-zinc-950 dark:text-white">
+          <h1 class="text-[15px] font-semibold tracking-tight text-[#1C2446] dark:text-white">
             {{ pageTitle }}
           </h1>
-          <p v-if="pageDescription" class="max-w-md truncate text-xs text-zinc-500 dark:text-dark-400">
+          <p v-if="pageDescription" class="max-w-md truncate text-xs text-[#6B7699] dark:text-dark-400">
             {{ pageDescription }}
           </p>
         </div>
@@ -32,7 +32,7 @@
           :href="docUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
+          class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#586384] transition-colors hover:bg-[#EEF2FC] hover:text-[#1C2446] dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
         >
           <Icon name="book" size="sm" />
           <span class="hidden sm:inline">{{ t('nav.docs') }}</span>
@@ -44,7 +44,7 @@
           :to="{ path: '/model-plaza', query: { embedded: '1' } }"
           :title="t('nav.modelPlaza')"
           :aria-label="t('nav.modelPlaza')"
-          class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
+          class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#586384] transition-colors hover:bg-[#EEF2FC] hover:text-[#1C2446] dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
         >
           <Icon name="grid" size="sm" />
           <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
@@ -59,10 +59,10 @@
         <!-- Balance Display -->
         <div
           v-if="user"
-          class="group relative hidden items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1 shadow-card dark:border-dark-700 dark:bg-dark-900 sm:flex"
+          class="group relative hidden items-center gap-2 rounded-lg border border-[#DCE4F6] bg-[#F8FAFF] px-2.5 py-1 shadow-card dark:border-dark-700 dark:bg-dark-900 sm:flex"
         >
           <svg
-            class="h-3.5 w-3.5 text-zinc-500 dark:text-dark-400"
+            class="h-3.5 w-3.5 text-[#3A4E9C] dark:text-dark-400"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -74,7 +74,7 @@
               d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
             />
           </svg>
-          <span class="font-mono text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+          <span class="font-mono text-xs font-semibold tabular-nums text-[#1F2C61] dark:text-zinc-100">
             {{ formatHeaderMoney(availableBalance) }}
           </span>
           <span
@@ -84,20 +84,20 @@
             {{ balanceFrozenLabel }}
           </span>
           <div
-            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-xl border border-zinc-200 bg-white p-3 text-xs shadow-glass group-hover:block dark:border-dark-700 dark:bg-dark-900"
+            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-xl border border-[#DCE3F5] bg-white p-3 text-xs shadow-glass group-hover:block dark:border-dark-700 dark:bg-dark-900"
           >
             <div class="flex items-center justify-between">
-              <span class="text-zinc-500 dark:text-dark-400">{{ balanceAvailableText }}</span>
-              <span class="font-mono font-medium tabular-nums text-zinc-900 dark:text-white">{{ formatHeaderMoney(availableBalance) }}</span>
+              <span class="text-[#6A7596] dark:text-dark-400">{{ balanceAvailableText }}</span>
+              <span class="font-mono font-medium tabular-nums text-[#1C2446] dark:text-white">{{ formatHeaderMoney(availableBalance) }}</span>
             </div>
             <div class="mt-2 flex items-center justify-between">
-              <span class="text-zinc-500 dark:text-dark-400">{{ balanceFrozenText }}</span>
+              <span class="text-[#6A7596] dark:text-dark-400">{{ balanceFrozenText }}</span>
               <span class="font-mono font-medium tabular-nums text-amber-700 dark:text-amber-200">{{ formatHeaderMoney(frozenBalance) }}</span>
             </div>
-            <div class="mt-2 border-t border-zinc-100 pt-2 dark:border-dark-700">
+            <div class="mt-2 border-t border-[#EEF2FA] pt-2 dark:border-dark-700">
               <div class="flex items-center justify-between">
-                <span class="text-zinc-500 dark:text-dark-400">{{ balanceTotalText }}</span>
-                <span class="font-mono font-semibold tabular-nums text-zinc-950 dark:text-white">{{ formatHeaderMoney(totalBalance) }}</span>
+                <span class="text-[#6A7596] dark:text-dark-400">{{ balanceTotalText }}</span>
+                <span class="font-mono font-semibold tabular-nums text-[#1C2446] dark:text-white">{{ formatHeaderMoney(totalBalance) }}</span>
               </div>
             </div>
           </div>
@@ -107,10 +107,10 @@
         <div v-if="user" class="relative" ref="dropdownRef">
           <button
             @click="toggleDropdown"
-            class="flex items-center gap-2 rounded-lg p-1 transition-colors hover:bg-zinc-100 dark:hover:bg-dark-800"
+            class="flex items-center gap-2 rounded-lg p-1 transition-colors hover:bg-[#EEF2FC] dark:hover:bg-dark-800"
             :aria-label="t('common.userMenu')"
           >
-            <div class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-zinc-900 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950">
+            <div class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-[#26346E] text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950">
               <img
                 v-if="avatarUrl"
                 :src="avatarUrl"
@@ -120,14 +120,14 @@
               <span v-else>{{ userInitials }}</span>
             </div>
             <div class="hidden text-left md:block">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-[#1C2446] dark:text-white">
                 {{ displayName }}
               </div>
-              <div class="text-xs text-gray-500 dark:text-dark-400">
+              <div class="text-xs text-[#6A7596] dark:text-dark-400">
                 {{ t('admin.users.roles.' + user.role) }}
               </div>
             </div>
-            <Icon name="chevronDown" size="sm" class="hidden text-gray-400 md:block" />
+            <Icon name="chevronDown" size="sm" class="hidden text-[#8B96B5] dark:text-gray-400 md:block" />
           </button>
 
           <!-- Dropdown Menu -->

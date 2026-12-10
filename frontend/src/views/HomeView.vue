@@ -16,9 +16,10 @@
   <div
     v-else-if="compactHomeEnabled"
     data-testid="compact-home"
-    class="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-white"
+    class="relative flex min-h-screen flex-col bg-[#F6F8FD] text-[#1C2446] dark:bg-dark-950 dark:text-white"
   >
-    <header class="border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-dark-800">
+    <div class="dragonfly-light-ambient pointer-events-none absolute inset-0 dark:hidden"></div>
+    <header class="relative z-10 border-b border-[#E4E9F7] bg-white/85 px-4 py-4 backdrop-blur-md sm:px-6 dark:border-dark-800 dark:bg-transparent dark:backdrop-blur-none">
       <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <img
@@ -59,7 +60,7 @@
           </button>
           <router-link
             :to="isAuthenticated ? dashboardPath : '/login'"
-            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-[#26346E] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E2A5C] dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
           >
             {{ isAuthenticated ? t('home.dashboard') : t('home.login') }}
           </router-link>
@@ -67,7 +68,7 @@
       </nav>
     </header>
 
-    <main class="flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
+    <main class="relative z-10 flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
       <div class="min-w-0 max-w-2xl text-center">
         <img
           :src="siteLogo || '/logo.svg'"
@@ -75,17 +76,17 @@
           class="mx-auto mb-6 h-20 w-20 rounded-2xl object-contain"
         />
         <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
-        <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
+        <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-[#586384] dark:text-dark-300">{{ siteSubtitle }}</p>
         <router-link
           :to="isAuthenticated ? dashboardPath : '/login'"
-          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#26346E] px-5 py-2.5 text-sm font-medium text-white shadow-[0_2px_8px_rgba(38,52,110,0.22)] hover:bg-[#1E2A5C] dark:bg-primary-600 dark:shadow-none dark:hover:bg-primary-700"
         >
           {{ isAuthenticated ? t('home.goToDashboard') : t('home.login') }}
         </router-link>
       </div>
     </main>
 
-    <footer class="min-w-0 border-t border-gray-200 px-4 py-5 text-center text-sm text-gray-500 [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
+    <footer class="relative z-10 min-w-0 border-t border-[#E4E9F7] px-4 py-5 text-center text-sm text-[#6A7596] [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
       &copy; {{ currentYear }} {{ siteName }}
     </footer>
   </div>
@@ -93,22 +94,24 @@
   <!-- Default Home Page -->
   <div
     v-else
-    class="relative flex min-h-screen flex-col overflow-hidden bg-[#FAFAFA] dark:bg-dark-950"
+    class="relative flex min-h-screen flex-col overflow-hidden bg-[#F6F8FD] dark:bg-dark-950"
   >
+    <!-- 浅色模式顶部极淡冰蓝/香芋紫环境光晕（深色模式隐藏） -->
+    <div class="dragonfly-light-ambient pointer-events-none absolute inset-0 dark:hidden"></div>
     <!-- 极简克制点阵纹理 -->
     <div
-      class="pointer-events-none absolute inset-0 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] [background-size:28px_28px] opacity-35 dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] dark:opacity-45"
+      class="pointer-events-none absolute inset-0 bg-[radial-gradient(#c6d0ea_1px,transparent_1px)] [background-size:28px_28px] opacity-35 dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] dark:opacity-45"
     ></div>
 
     <!-- Header -->
-    <header class="relative z-20 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md dark:border-dark-800 dark:bg-dark-950/80">
+    <header class="relative z-20 border-b border-[#E4E9F7] bg-white/85 backdrop-blur-md dark:border-dark-800 dark:bg-dark-950/80">
       <nav class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <!-- Logo -->
         <div class="flex items-center gap-2.5">
-          <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg border border-zinc-200/90 bg-white shadow-card dark:border-dark-700 dark:bg-dark-900">
+          <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg border border-[#DCE4F6] bg-white shadow-card dark:border-dark-700 dark:bg-dark-900">
             <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-6 w-6 object-contain" />
           </div>
-          <span class="text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">{{ siteName }}</span>
+          <span class="text-sm font-semibold tracking-tight text-[#1C2446] dark:text-white">{{ siteName }}</span>
         </div>
 
         <!-- Nav Actions -->
@@ -153,16 +156,16 @@
           <router-link
             v-if="isAuthenticated"
             :to="dashboardPath"
-            class="inline-flex items-center gap-1.5 rounded-full bg-gray-900 py-1 pl-1 pr-2.5 transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+            class="inline-flex items-center gap-1.5 rounded-full bg-[#26346E] py-1 pl-1 pr-2.5 transition-colors hover:bg-[#1E2A5C] dark:bg-gray-800 dark:hover:bg-gray-700"
           >
             <span
-              class="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-[10px] font-semibold text-white"
+              class="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-[#7AB8EC] to-[#9D7CE0] text-[10px] font-semibold text-white dark:from-primary-400 dark:to-primary-600"
             >
               {{ userInitial }}
             </span>
             <span class="text-xs font-medium text-white">{{ t('home.dashboard') }}</span>
             <svg
-              class="h-3 w-3 text-gray-400"
+              class="h-3 w-3 text-[#C4DCEF] dark:text-gray-400"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -178,7 +181,7 @@
           <router-link
             v-else
             to="/login"
-            class="inline-flex items-center rounded-full bg-gray-900 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+            class="inline-flex items-center rounded-full bg-[#26346E] px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-[#1E2A5C] dark:bg-gray-800 dark:hover:bg-gray-700"
           >
             {{ t('home.login') }}
           </router-link>
@@ -292,14 +295,14 @@
           <!-- Feature 1: Unified Gateway -->
           <div class="card card-hover p-6">
             <div
-              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200/90 bg-zinc-50 text-zinc-900 dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
+              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4E6F7] bg-[#E6F1FC] text-[#2E6CB8] dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
             >
               <Icon name="server" size="md" />
             </div>
-            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
+            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-[#1C2446] dark:text-white">
               {{ t('home.features.unifiedGateway') }}
             </h3>
-            <p class="text-sm leading-relaxed text-zinc-600 dark:text-dark-400">
+            <p class="text-sm leading-relaxed text-[#586384] dark:text-dark-400">
               {{ t('home.features.unifiedGatewayDesc') }}
             </p>
           </div>
@@ -307,7 +310,7 @@
           <!-- Feature 2: Account Pool -->
           <div class="card card-hover p-6">
             <div
-              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200/90 bg-zinc-50 text-zinc-900 dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
+              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#E1D2F8] bg-[#F1EAFB] text-[#714CC7] dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
             >
               <svg
                 class="h-5 w-5"
@@ -323,10 +326,10 @@
                 />
               </svg>
             </div>
-            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
+            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-[#1C2446] dark:text-white">
               {{ t('home.features.multiAccount') }}
             </h3>
-            <p class="text-sm leading-relaxed text-zinc-600 dark:text-dark-400">
+            <p class="text-sm leading-relaxed text-[#586384] dark:text-dark-400">
               {{ t('home.features.multiAccountDesc') }}
             </p>
           </div>
@@ -334,7 +337,7 @@
           <!-- Feature 3: Billing & Quota -->
           <div class="card card-hover p-6">
             <div
-              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200/90 bg-zinc-50 text-zinc-900 dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
+              class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#C7F1CC] bg-[#E8FAE9] text-[#169C46] dark:border-dark-700 dark:bg-dark-800 dark:text-zinc-100"
             >
               <svg
                 class="h-5 w-5"
@@ -350,10 +353,10 @@
                 />
               </svg>
             </div>
-            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
+            <h3 class="mb-1.5 text-base font-semibold tracking-tight text-[#1C2446] dark:text-white">
               {{ t('home.features.balanceQuota') }}
             </h3>
-            <p class="text-sm leading-relaxed text-zinc-600 dark:text-dark-400">
+            <p class="text-sm leading-relaxed text-[#586384] dark:text-dark-400">
               {{ t('home.features.balanceQuotaDesc') }}
             </p>
           </div>

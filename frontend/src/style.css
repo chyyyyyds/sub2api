@@ -4,7 +4,7 @@
 
 @layer base {
   * {
-    @apply border-zinc-200 dark:border-dark-700;
+    @apply border-[#E3E8F6] dark:border-dark-700;
   }
 
   html {
@@ -18,7 +18,8 @@
   }
 
   body {
-    @apply bg-[#FAFAFA] text-zinc-950 dark:bg-dark-950 dark:text-zinc-50;
+    /* 浅色模式采用 VGN 蜻蜓3 Mini 蓝紫（克制清爽）冷瓷雾白底；深色保持原版炭黑不动 */
+    @apply bg-[#F6F8FD] text-[#1C2446] dark:bg-dark-950 dark:text-zinc-50;
     @apply min-h-screen;
   }
 
@@ -31,7 +32,7 @@
 
     *:hover,
     *:focus-within {
-      scrollbar-color: rgba(161, 161, 170, 0.45) transparent;
+      scrollbar-color: rgba(154, 168, 204, 0.5) transparent;
     }
 
     .dark *:hover,
@@ -54,47 +55,47 @@
   }
 
   *:hover::-webkit-scrollbar-thumb {
-    @apply bg-zinc-300/70 dark:bg-dark-600/70;
+    @apply bg-[#C4CEE8]/75 dark:bg-dark-600/70;
   }
 
   *:hover::-webkit-scrollbar-thumb:hover {
-    @apply bg-zinc-400 dark:bg-dark-500;
+    @apply bg-[#9EACC8] dark:bg-dark-500;
   }
 
   /* 选中文本样式 */
   ::selection {
-    @apply bg-primary-500/15 text-primary-900 dark:bg-primary-400/25 dark:text-primary-100;
+    @apply bg-[#C4DCEF]/55 text-[#1C2446] dark:bg-primary-400/25 dark:text-primary-100;
   }
 }
 
 @layer components {
-  /* ============ 按钮样式（Linear / Vercel 高对比极简） ============ */
+  /* ============ 按钮样式（浅色：深海靛蓝压阵；深色：保持原版炭黑极简） ============ */
   .btn {
     @apply inline-flex items-center justify-center gap-2;
     @apply rounded-lg px-3.5 py-2 text-sm font-medium;
     @apply transition-all duration-150 ease-out;
-    @apply focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:ring-offset-1 dark:focus:ring-offset-dark-950;
+    @apply focus:outline-none focus:ring-2 focus:ring-[#5AA4E8]/35 focus:ring-offset-1 dark:focus:ring-primary-500/30 dark:focus:ring-offset-dark-950;
     @apply disabled:transform-none disabled:cursor-not-allowed disabled:opacity-45;
     @apply active:scale-[0.985];
   }
 
   .btn-primary {
-    @apply bg-zinc-900 text-white shadow-card;
-    @apply hover:bg-zinc-800;
-    @apply dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200;
+    @apply bg-[#26346E] text-white shadow-[0_2px_8px_rgba(38,52,110,0.22)];
+    @apply hover:bg-[#1E2A5C];
+    @apply dark:bg-zinc-50 dark:text-zinc-950 dark:shadow-card dark:hover:bg-zinc-200;
   }
 
   .btn-secondary {
     @apply bg-white dark:bg-dark-900;
-    @apply text-zinc-700 dark:text-zinc-200;
-    @apply border border-zinc-200 dark:border-dark-700;
-    @apply shadow-card hover:bg-zinc-50 dark:hover:bg-dark-800;
-    @apply hover:border-zinc-300 dark:hover:border-dark-600;
+    @apply text-[#26346E] dark:text-zinc-200;
+    @apply border border-[#DCE3F5] dark:border-dark-700;
+    @apply shadow-card hover:bg-[#F3F6FD] dark:hover:bg-dark-800;
+    @apply hover:border-[#C2CEEC] dark:hover:border-dark-600;
   }
 
   .btn-ghost {
-    @apply bg-transparent text-zinc-600 dark:text-zinc-300;
-    @apply hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-dark-800 dark:hover:text-white;
+    @apply bg-transparent text-[#586384] dark:text-zinc-300;
+    @apply hover:bg-[#EEF2FC] hover:text-[#1C2446] dark:hover:bg-dark-800 dark:hover:text-white;
   }
 
   .btn-danger {
@@ -150,13 +151,13 @@
   .input {
     @apply w-full rounded-lg px-3 py-2 text-sm;
     @apply bg-white dark:bg-dark-950;
-    @apply border border-zinc-200 dark:border-dark-700;
-    @apply text-zinc-950 dark:text-zinc-100;
-    @apply placeholder:text-zinc-400 dark:placeholder:text-dark-500;
+    @apply border border-[#DCE3F5] dark:border-dark-700;
+    @apply text-[#1C2446] dark:text-zinc-100;
+    @apply placeholder:text-[#8E99B8] dark:placeholder:text-dark-500;
     @apply transition-colors duration-150;
-    @apply focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10;
+    @apply focus:border-[#3A4E9C] focus:outline-none focus:ring-2 focus:ring-[#5AA4E8]/20;
     @apply dark:focus:border-zinc-400 dark:focus:ring-zinc-400/15;
-    @apply disabled:cursor-not-allowed disabled:bg-zinc-100 dark:disabled:bg-dark-900;
+    @apply disabled:cursor-not-allowed disabled:bg-[#F1F4FB] dark:disabled:bg-dark-900;
   }
 
   .dark .input[type='date'],
@@ -172,11 +173,11 @@
   }
 
   .input-label {
-    @apply mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300;
+    @apply mb-1.5 block text-xs font-medium text-[#3A466B] dark:text-zinc-300;
   }
 
   .input-hint {
-    @apply mt-1 text-xs text-zinc-500 dark:text-dark-400;
+    @apply mt-1 text-xs text-[#6A7596] dark:text-dark-400;
   }
 
   .input-error-text {
@@ -196,13 +197,13 @@
 
   /* ============ 顶栏半透明与卡片系统 ============ */
   .glass {
-    @apply bg-white/85 backdrop-blur-md dark:bg-dark-950/85;
+    @apply bg-white/90 backdrop-blur-md dark:bg-dark-950/85;
   }
 
   .glass-card {
     @apply bg-white dark:bg-dark-900;
     @apply rounded-xl;
-    @apply border border-zinc-200/90 dark:border-dark-700;
+    @apply border border-[#E3E8F6] dark:border-dark-700;
     @apply shadow-card;
     @apply transition-colors duration-150;
   }
@@ -210,23 +211,23 @@
   .card {
     @apply bg-white dark:bg-dark-900;
     @apply rounded-xl;
-    @apply border border-zinc-200/90 dark:border-dark-700;
+    @apply border border-[#E3E8F6] dark:border-dark-700;
     @apply shadow-card;
     @apply transition-all duration-150;
   }
 
   .card-hover {
-    @apply hover:border-zinc-300 hover:shadow-card-hover dark:hover:border-dark-600;
+    @apply hover:border-[#C5D2F0] hover:shadow-card-hover dark:hover:border-dark-600;
   }
 
   .card-glass {
     @apply bg-white dark:bg-dark-900;
-    @apply border border-zinc-200/90 dark:border-dark-700;
+    @apply border border-[#E3E8F6] dark:border-dark-700;
     @apply shadow-glass;
   }
 
   .card-header {
-    @apply border-b border-zinc-200/80 dark:border-dark-700;
+    @apply border-b border-[#E6ECF8] dark:border-dark-700;
     @apply px-5 py-3.5;
   }
 
@@ -235,7 +236,7 @@
   }
 
   .card-footer {
-    @apply border-t border-zinc-200/80 dark:border-dark-700;
+    @apply border-t border-[#E6ECF8] dark:border-dark-700;
     @apply px-5 py-3.5;
   }
 
@@ -252,11 +253,11 @@
   }
 
   .stat-icon-primary {
-    @apply bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400;
+    @apply bg-[#E6F1FC] text-[#2E6CB8] dark:bg-primary-900/30 dark:text-primary-400;
   }
 
   .stat-icon-success {
-    @apply bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400;
+    @apply bg-[#E8FAE9] text-[#169C46] dark:bg-emerald-900/30 dark:text-emerald-400;
   }
 
   .stat-icon-warning {
@@ -264,16 +265,16 @@
   }
 
   .stat-icon-danger {
-    @apply bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400;
+    @apply bg-[#FDECEF] text-[#C9445B] dark:bg-red-900/30 dark:text-red-400;
   }
 
   .stat-value {
-    @apply truncate font-mono text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white;
+    @apply truncate font-mono text-2xl font-semibold tracking-tight text-[#1C2446] dark:text-white;
     font-variant-numeric: tabular-nums;
   }
 
   .stat-label {
-    @apply text-xs font-medium text-zinc-500 dark:text-dark-400;
+    @apply text-xs font-medium text-[#6A7596] dark:text-dark-400;
   }
 
   .stat-trend {
@@ -281,16 +282,16 @@
   }
 
   .stat-trend-up {
-    @apply text-emerald-600 dark:text-emerald-400;
+    @apply text-[#16A34A] dark:text-emerald-400;
   }
 
   .stat-trend-down {
     @apply text-red-600 dark:text-red-400;
   }
 
-  /* ============ 表格样式（锐利 1px 网格） ============ */
+  /* ============ 表格样式（锐利 1px 冷靛网格） ============ */
   .table-container {
-    @apply overflow-x-auto rounded-xl border border-zinc-200/90 bg-white dark:border-dark-700 dark:bg-dark-900;
+    @apply overflow-x-auto rounded-xl border border-[#E3E8F6] bg-white dark:border-dark-700 dark:bg-dark-900;
   }
 
   .table {
@@ -299,15 +300,15 @@
 
   .table th {
     @apply px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wider;
-    @apply text-zinc-500 dark:text-dark-400;
-    @apply bg-zinc-50/80 dark:bg-dark-800/50;
-    @apply border-b border-zinc-200/90 dark:border-dark-700;
+    @apply text-[#636E90] dark:text-dark-400;
+    @apply bg-[#F8FAFF] dark:bg-dark-800/50;
+    @apply border-b border-[#E3E8F6] dark:border-dark-700;
   }
 
   .table td {
     @apply px-4 py-3;
-    @apply text-zinc-700 dark:text-zinc-300;
-    @apply border-b border-zinc-100 dark:border-dark-800;
+    @apply text-[#2D3759] dark:text-zinc-300;
+    @apply border-b border-[#EEF2FA] dark:border-dark-800;
   }
 
   .table tr:last-child td {
@@ -316,21 +317,21 @@
 
   .table tbody tr {
     @apply transition-colors duration-100;
-    @apply hover:bg-zinc-50/80 dark:hover:bg-dark-800/40;
+    @apply hover:bg-[#F5F8FE] dark:hover:bg-dark-800/40;
   }
 
-  /* ============ 徽章样式（精致带描边胶囊） ============ */
+  /* ============ 徽章样式（蜻蜓蓝紫薄荷绿胶囊） ============ */
   .badge {
     @apply inline-flex items-center gap-1;
     @apply rounded-md px-2 py-0.5 text-xs font-medium;
   }
 
   .badge-primary {
-    @apply bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200/70 dark:bg-primary-900/30 dark:text-primary-300 dark:ring-primary-500/20;
+    @apply bg-[#E6F1FC] text-[#2B5FA6] ring-1 ring-inset ring-[#C4DCEF] dark:bg-primary-900/30 dark:text-primary-300 dark:ring-primary-500/20;
   }
 
   .badge-success {
-    @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-500/20;
+    @apply bg-[#E8FAE9] text-[#15803D] ring-1 ring-inset ring-[#BBEEC1] dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-500/20;
   }
 
   .badge-warning {
@@ -338,15 +339,15 @@
   }
 
   .badge-danger {
-    @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-200/70 dark:bg-red-900/30 dark:text-red-300 dark:ring-red-500/20;
+    @apply bg-[#FDECEF] text-[#C9445B] ring-1 ring-inset ring-[#F6CBD4] dark:bg-red-900/30 dark:text-red-300 dark:ring-red-500/20;
   }
 
   .badge-gray {
-    @apply bg-zinc-100 text-zinc-700 ring-1 ring-inset ring-zinc-200/80 dark:bg-dark-800 dark:text-zinc-300 dark:ring-dark-700;
+    @apply bg-[#EEF2FC] text-[#49567D] ring-1 ring-inset ring-[#DCE4F6] dark:bg-dark-800 dark:text-zinc-300 dark:ring-dark-700;
   }
 
   .badge-purple {
-    @apply bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/70 dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-500/20;
+    @apply bg-[#F1EAFB] text-[#6A44C4] ring-1 ring-inset ring-[#DAC8F5] dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-500/20;
   }
 
   /* ============ 下拉菜单 ============ */
@@ -354,7 +355,7 @@
     @apply absolute z-50;
     @apply bg-white dark:bg-dark-900;
     @apply rounded-xl;
-    @apply border border-zinc-200 dark:border-dark-700;
+    @apply border border-[#DCE3F5] dark:border-dark-700;
     @apply shadow-glass;
     @apply py-1;
     @apply origin-top-right animate-scale-in;
@@ -362,8 +363,8 @@
 
   .dropdown-item {
     @apply px-3.5 py-2 text-sm;
-    @apply text-zinc-700 dark:text-zinc-300;
-    @apply hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-dark-800 dark:hover:text-white;
+    @apply text-[#344066] dark:text-zinc-300;
+    @apply hover:bg-[#F2F5FD] hover:text-[#1C2446] dark:hover:bg-dark-800 dark:hover:text-white;
     @apply cursor-pointer transition-colors;
     @apply flex items-center gap-2;
   }
@@ -371,7 +372,7 @@
   /* ============ 模态框 ============ */
   .modal-overlay {
     @apply fixed inset-0 z-50;
-    @apply bg-zinc-950/45 backdrop-blur-xs dark:bg-black/70;
+    @apply bg-[#1C2446]/40 backdrop-blur-xs dark:bg-black/70;
     @apply flex items-center justify-center p-2 sm:p-4;
   }
 
@@ -380,18 +381,18 @@
     @apply max-h-[95vh] sm:max-h-[90vh];
     @apply bg-white dark:bg-dark-900;
     @apply rounded-xl shadow-2xl;
-    @apply border border-zinc-200 dark:border-dark-700;
+    @apply border border-[#DCE3F5] dark:border-dark-700;
     @apply flex flex-col;
   }
 
   .modal-header {
-    @apply border-b border-zinc-200/80 px-5 py-3.5 dark:border-dark-700;
+    @apply border-b border-[#E6ECF8] px-5 py-3.5 dark:border-dark-700;
     @apply flex items-center justify-between;
     @apply flex-shrink-0;
   }
 
   .modal-title {
-    @apply text-base font-semibold tracking-tight text-zinc-950 dark:text-white;
+    @apply text-base font-semibold tracking-tight text-[#1C2446] dark:text-white;
   }
 
   .modal-body {
@@ -400,7 +401,7 @@
   }
 
   .modal-footer {
-    @apply border-t border-zinc-200/80 px-5 py-3.5 dark:border-dark-700;
+    @apply border-t border-[#E6ECF8] px-5 py-3.5 dark:border-dark-700;
     @apply flex items-center justify-end gap-2.5;
     @apply flex-shrink-0;
   }
@@ -460,19 +461,19 @@
   /* ============ Dialog ============ */
   .dialog-overlay {
     @apply fixed inset-0 z-50;
-    @apply bg-zinc-950/45 backdrop-blur-xs dark:bg-black/70;
+    @apply bg-[#1C2446]/40 backdrop-blur-xs dark:bg-black/70;
     @apply flex items-center justify-center p-4;
   }
 
   .dialog-container {
     @apply flex w-full flex-col;
     @apply max-h-[90vh];
-    @apply rounded-xl border border-zinc-200 bg-white dark:border-dark-700 dark:bg-dark-900;
+    @apply rounded-xl border border-[#DCE3F5] bg-white dark:border-dark-700 dark:bg-dark-900;
     @apply shadow-2xl;
   }
 
   .dialog-header {
-    @apply border-b border-zinc-200/80 px-5 py-3.5 dark:border-dark-700;
+    @apply border-b border-[#E6ECF8] px-5 py-3.5 dark:border-dark-700;
     @apply flex items-center justify-between;
   }
 
@@ -481,8 +482,8 @@
   }
 
   .dialog-footer {
-    @apply border-t border-zinc-200/80 px-5 py-3.5 dark:border-dark-700;
-    @apply bg-zinc-50/70 dark:bg-dark-950/50;
+    @apply border-t border-[#E6ECF8] px-5 py-3.5 dark:border-dark-700;
+    @apply bg-[#F7F9FE] dark:bg-dark-950/50;
     @apply flex items-center justify-end gap-2.5;
   }
 
@@ -491,14 +492,14 @@
     @apply fixed right-4 top-4 z-[100];
     @apply min-w-[300px] max-w-md;
     @apply bg-white dark:bg-dark-900;
-    @apply rounded-xl border border-zinc-200 shadow-glass dark:border-dark-700;
+    @apply rounded-xl border border-[#DCE3F5] shadow-glass dark:border-dark-700;
     @apply border-l-4;
     @apply p-3.5;
     @apply animate-slide-in-right;
   }
 
   .toast-success {
-    @apply border-l-emerald-500;
+    @apply border-l-[#56D966] dark:border-l-emerald-500;
   }
 
   .toast-error {
@@ -510,14 +511,14 @@
   }
 
   .toast-info {
-    @apply border-l-primary-500;
+    @apply border-l-[#5AA4E8] dark:border-l-primary-500;
   }
 
-  /* ============ 侧边栏（Linear 极简风） ============ */
+  /* ============ 侧边栏（浅色：蜻蜓蓝紫克制风；深色：原版炭黑极简） ============ */
   .sidebar {
     @apply fixed inset-y-0 left-0 z-50;
     @apply w-64 bg-white dark:bg-dark-950;
-    @apply border-r border-zinc-200/90 dark:border-dark-800;
+    @apply border-r border-[#E4E9F7] dark:border-dark-800;
     @apply flex flex-col;
     @apply transition-transform duration-200;
     transition-property: width, transform;
@@ -526,7 +527,7 @@
   .sidebar-header {
     @apply h-14 px-5;
     @apply flex items-center gap-3;
-    @apply border-b border-zinc-200/80 dark:border-dark-800;
+    @apply border-b border-[#E4E9F7] dark:border-dark-800;
     transition:
       padding 0.2s ease,
       gap 0.2s ease;
@@ -537,21 +538,36 @@
   }
 
   .sidebar-link {
-    @apply flex items-center gap-2.5 rounded-lg py-2;
+    @apply relative flex items-center gap-2.5 rounded-lg py-2;
     @apply overflow-hidden;
     @apply text-[13px] font-medium;
-    @apply text-zinc-600 dark:text-dark-400;
+    @apply text-[#586384] dark:text-dark-400;
     @apply transition-colors duration-150;
-    @apply hover:bg-zinc-100/80 dark:hover:bg-dark-800/70;
-    @apply hover:text-zinc-950 dark:hover:text-zinc-100;
+    @apply hover:bg-[#F2F5FD] dark:hover:bg-dark-800/70;
+    @apply hover:text-[#1F2C61] dark:hover:text-zinc-100;
     padding-left: 0.875rem;
     padding-right: 0.75rem;
   }
 
   .sidebar-link-active {
-    @apply bg-zinc-100 text-zinc-950 font-semibold;
-    @apply dark:bg-dark-800 dark:text-white;
-    @apply hover:bg-zinc-100 dark:hover:bg-dark-800;
+    /* 浅色激活态采用冰川浅蓝 → 香芋浅紫轻柔渐变，深色显式清除渐变保持原版炭黑 */
+    @apply bg-gradient-to-r from-[#C4DCEF]/55 to-[#CBB6EB]/45 text-[#1F2C61] font-semibold;
+    @apply dark:bg-none dark:bg-dark-800 dark:text-white;
+    @apply hover:from-[#C4DCEF]/65 hover:to-[#CBB6EB]/55 dark:hover:bg-dark-800;
+  }
+
+  /* 浅色模式下为展开态常规激活菜单右侧添加滚轮薄荷绿指示点（避开带折叠箭头的分组项） */
+  html:not(.dark) .sidebar-link-active:not(.sidebar-link-collapsed):not(:has(.sidebar-label-flex))::after {
+    content: '';
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: #56d966;
+    box-shadow: 0 0 0 3px rgba(86, 217, 102, 0.2);
   }
 
   .sidebar-section {
@@ -561,7 +577,7 @@
   .sidebar-section-title {
     @apply mb-1.5 px-3;
     @apply text-[11px] font-semibold uppercase tracking-wider;
-    @apply text-zinc-400 dark:text-dark-500;
+    @apply text-[#8B96B5] dark:text-dark-500;
   }
 
   /* ============ 页面头部 ============ */
@@ -570,11 +586,11 @@
   }
 
   .page-title {
-    @apply text-xl font-semibold tracking-tight text-zinc-950 dark:text-white;
+    @apply text-xl font-semibold tracking-tight text-[#1C2446] dark:text-white;
   }
 
   .page-description {
-    @apply mt-1 text-xs text-zinc-500 dark:text-dark-400;
+    @apply mt-1 text-xs text-[#6A7596] dark:text-dark-400;
   }
 
   /* ============ 空状态 ============ */
@@ -585,15 +601,15 @@
 
   .empty-state-icon {
     @apply mb-3 h-12 w-12;
-    @apply text-zinc-300 dark:text-dark-600;
+    @apply text-[#C4CEE8] dark:text-dark-600;
   }
 
   .empty-state-title {
-    @apply mb-1 text-base font-medium text-zinc-900 dark:text-white;
+    @apply mb-1 text-base font-medium text-[#1C2446] dark:text-white;
   }
 
   .empty-state-description {
-    @apply max-w-sm text-xs text-zinc-500 dark:text-dark-400;
+    @apply max-w-sm text-xs text-[#6A7596] dark:text-dark-400;
   }
 
   /* ============ 加载状态 ============ */
@@ -603,52 +619,52 @@
   }
 
   .skeleton {
-    @apply animate-pulse rounded-md bg-zinc-200/80 dark:bg-dark-800;
+    @apply animate-pulse rounded-md bg-[#E6ECF8] dark:bg-dark-800;
   }
 
   /* ============ 分隔线 ============ */
   .divider {
-    @apply my-4 h-px bg-zinc-200/80 dark:bg-dark-800;
+    @apply my-4 h-px bg-[#E4E9F7] dark:bg-dark-800;
   }
 
   /* ============ 标签页 ============ */
   .tabs {
     @apply inline-flex gap-0.5 p-1;
-    @apply rounded-lg border border-zinc-200/80 bg-zinc-100/80 dark:border-dark-800 dark:bg-dark-900;
+    @apply rounded-lg border border-[#DFE6F6] bg-[#EFF3FC] dark:border-dark-800 dark:bg-dark-900;
   }
 
   .tab {
     @apply rounded-md px-3 py-1.5 text-xs font-medium;
-    @apply text-zinc-600 dark:text-dark-400;
+    @apply text-[#586384] dark:text-dark-400;
     @apply transition-colors duration-150;
-    @apply hover:text-zinc-950 dark:hover:text-white;
+    @apply hover:text-[#1C2446] dark:hover:text-white;
   }
 
   .tab-active {
     @apply bg-white dark:bg-dark-800;
-    @apply text-zinc-950 dark:text-white;
+    @apply text-[#233066] dark:text-white;
     @apply shadow-card;
   }
 
   /* ============ 进度条 ============ */
   .progress {
-    @apply h-1.5 overflow-hidden rounded-full bg-zinc-200/80 dark:bg-dark-800;
+    @apply h-1.5 overflow-hidden rounded-full bg-[#E6ECF8] dark:bg-dark-800;
   }
 
   .progress-bar {
-    @apply h-full bg-primary-500;
+    @apply h-full bg-gradient-to-r from-[#5AA4E8] to-[#8C68DB] dark:bg-none dark:bg-primary-500;
     @apply transition-all duration-300;
   }
 
   /* ============ 开关 ============ */
   .switch {
     @apply relative h-5 w-9 cursor-pointer rounded-full;
-    @apply bg-zinc-300 dark:bg-dark-700;
+    @apply bg-[#D4DCF0] dark:bg-dark-700;
     @apply transition-colors duration-150;
   }
 
   .switch-active {
-    @apply bg-zinc-900 dark:bg-primary-500;
+    @apply bg-[#26346E] dark:bg-primary-500;
   }
 
   .switch-thumb {
@@ -664,9 +680,9 @@
   /* ============ 代码块 ============ */
   .code {
     @apply font-mono text-xs;
-    @apply bg-zinc-100 dark:bg-dark-800;
+    @apply bg-[#EFF3FC] dark:bg-dark-800;
     @apply rounded-md px-1.5 py-0.5;
-    @apply text-zinc-800 dark:text-zinc-200;
+    @apply text-[#26346E] dark:text-zinc-200;
   }
 
   .code-block {
@@ -727,13 +743,20 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 极简文字渐变改为高对比中性过渡 */
+  /* 极简文字渐变改为高对比深靛（浅色）/ 纯白（深色） */
   .text-gradient {
-    @apply text-zinc-950 dark:text-white;
+    @apply text-[#1C2446] dark:text-white;
   }
 
   .glass {
-    @apply bg-white/85 backdrop-blur-md dark:bg-dark-950/85;
+    @apply bg-white/90 backdrop-blur-md dark:bg-dark-950/85;
+  }
+
+  /* 浅色模式顶部极淡冰蓝/香芋紫环境光晕（仅在浅色下生效，深色模式完全隐藏） */
+  .dragonfly-light-ambient {
+    background:
+      radial-gradient(50% 34% at 22% 0%, rgba(196, 220, 239, 0.30) 0%, rgba(196, 220, 239, 0) 70%),
+      radial-gradient(50% 34% at 86% 0%, rgba(203, 182, 235, 0.26) 0%, rgba(203, 182, 235, 0) 70%);
   }
 
   .scrollbar-hide {

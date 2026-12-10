@@ -26,7 +26,7 @@
         <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 backdrop-blur-xs dark:bg-dark-900/60">
           <LoadingSpinner size="md" />
         </div>
-        <h3 class="mb-4 text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
+        <h3 class="mb-4 text-sm font-semibold tracking-tight text-[#1C2446] dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
         <div v-if="modelData" class="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
           <div class="h-44 w-44 shrink-0">
             <Doughnut :data="modelData" :options="doughnutOptions" />
@@ -73,6 +73,11 @@ import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import Select from '@/components/common/Select.vue'
 import { Doughnut } from 'vue-chartjs'
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
+import {
+  DARK_ORIGINAL_CHART_PALETTE,
+  DRAGONFLY_LIGHT_CHART_PALETTE,
+  useIsDarkMode
+} from '@/composables/useThemeMode'
 import type { TrendDataPoint, ModelStat } from '@/types'
 import { formatCostFixed as formatCost, formatNumberLocaleString as formatNumber, formatTokensK as formatTokens } from '@/utils/format'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler } from 'chart.js'
@@ -81,12 +86,15 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ArcEleme
 const props = defineProps<{ loading: boolean, startDate: string, endDate: string, granularity: string, trend: TrendDataPoint[], models: ModelStat[] }>()
 defineEmits(['update:startDate', 'update:endDate', 'update:granularity', 'dateRangeChange', 'granularityChange', 'refresh'])
 const { t } = useI18n()
+const isDarkMode = useIsDarkMode()
 
 const modelData = computed(() => !props.models?.length ? null : {
   labels: props.models.map((m: ModelStat) => m.model),
   datasets: [{
     data: props.models.map((m: ModelStat) => m.total_tokens),
-    backgroundColor: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#71717a', '#ec4899', '#14b8a6'],
+    backgroundColor: isDarkMode.value
+      ? DARK_ORIGINAL_CHART_PALETTE.slice(0, Math.max(8, props.models.length))
+      : DRAGONFLY_LIGHT_CHART_PALETTE.slice(0, Math.max(8, props.models.length)),
     borderWidth: 0
   }]
 })

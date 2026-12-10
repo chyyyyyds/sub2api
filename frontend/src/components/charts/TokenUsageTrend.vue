@@ -1,6 +1,6 @@
 <template>
   <div class="card p-5">
-    <h3 class="mb-4 text-sm font-semibold tracking-tight text-zinc-950 dark:text-white">
+    <h3 class="mb-4 text-sm font-semibold tracking-tight text-[#1C2446] dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
     <div v-if="loading" class="flex h-48 items-center justify-center">
@@ -34,6 +34,7 @@ import {
 } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import { useIsDarkMode } from '@/composables/useThemeMode'
 import type { TrendDataPoint } from '@/types'
 
 ChartJS.register(
@@ -54,19 +55,30 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-const isDarkMode = computed(() => {
-  return document.documentElement.classList.contains('dark')
-})
+const isDarkMode = useIsDarkMode()
 
-const chartColors = computed(() => ({
-  text: isDarkMode.value ? '#a1a1aa' : '#52525b',
-  grid: isDarkMode.value ? '#27272a' : '#f4f4f5',
-  input: '#4f46e5',
-  output: '#10b981',
-  cacheCreation: '#f59e0b',
-  cacheRead: '#0ea5e9',
-  cacheHitRate: '#8b5cf6'
-}))
+// 浅色采用蜻蜓蓝紫薄荷绿曲线色系；深色保持原版炭黑主题配色不变
+const chartColors = computed(() =>
+  isDarkMode.value
+    ? {
+        text: '#a1a1aa',
+        grid: '#27272a',
+        input: '#4f46e5',
+        output: '#10b981',
+        cacheCreation: '#f59e0b',
+        cacheRead: '#0ea5e9',
+        cacheHitRate: '#8b5cf6'
+      }
+    : {
+        text: '#6A7596',
+        grid: '#EEF2FA',
+        input: '#33468E',
+        output: '#4BD05D',
+        cacheCreation: '#E5A94C',
+        cacheRead: '#5AA4E8',
+        cacheHitRate: '#8C68DB'
+      }
+)
 
 const chartData = computed(() => {
   if (!props.trendData?.length) return null

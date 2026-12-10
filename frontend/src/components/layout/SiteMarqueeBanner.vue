@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="visible"
-    class="site-marquee-banner relative flex h-9 w-full items-center overflow-hidden border-b border-indigo-500/30 bg-gradient-to-r from-indigo-600 via-primary-600 to-indigo-600 text-xs font-medium text-white shadow-sm dark:border-indigo-400/20 dark:from-indigo-600/95 dark:via-primary-600/95 dark:to-violet-600/95"
+    class="site-marquee-banner relative flex h-9 w-full items-center overflow-hidden border-b border-[#243168] bg-gradient-to-r from-[#243168] via-[#314285] to-[#484996] text-xs font-medium text-[#EEF3FF] shadow-sm dark:border-indigo-400/20 dark:from-indigo-600/95 dark:via-primary-600/95 dark:to-violet-600/95 dark:text-white"
     role="region"
     :aria-label="t('common.siteAnnouncement')"
   >
@@ -23,7 +23,7 @@
             :key="`${copyIndex}-${idx}`"
             class="mx-6 inline-flex items-center gap-2 whitespace-nowrap"
           >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.75)]"></span>
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#72E67E] shadow-[0_0_6px_rgba(114,230,126,0.75)] dark:bg-amber-300 dark:shadow-[0_0_6px_rgba(252,211,77,0.75)]"></span>
             <button
               v-if="item.copyValue"
               type="button"

@@ -1,11 +1,14 @@
 <template>
-  <div class="min-h-screen bg-[#FAFAFA] dark:bg-dark-950">
+  <div class="relative min-h-screen bg-[#F6F8FD] dark:bg-dark-950">
+    <!-- 浅色模式顶部极淡冰蓝/香芋紫环境光晕（深色模式隐藏，保持原版炭黑） -->
+    <div class="dragonfly-light-ambient pointer-events-none fixed inset-0 z-0 dark:hidden"></div>
+
     <!-- Sidebar -->
     <AppSidebar />
 
     <!-- Main Content Area -->
     <div
-      class="relative min-h-screen transition-all duration-200"
+      class="relative z-10 min-h-screen transition-all duration-200"
       :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64']"
     >
       <!-- Top Sticky Area: 站点滚动公告条 + 顶部导航栏 -->
